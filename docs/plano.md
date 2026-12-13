@@ -1,6 +1,14 @@
 # Plano — Monza VCS3 / Monza AKS
 
-Status: **rascunho para aprovação. Nenhum código escrito.** Depende das respostas às perguntas de `docs/pesquisa.md` §5.
+Status: **aprovado pelo Pedro (2026-12-13). Etapa 1 em andamento.**
+
+**Decisões registradas (respostas às perguntas de `pesquisa.md` §5):**
+1. Portamento do KS: fora da v1 (talvez uma opção "extras" depois).
+2. Vazamento do anel modelado em volts (típico 5 mVpp, máx. 10 mVpp com 1,5 Vpp de entrada).
+3. Níveis das ondas: valores de fábrica do `EMS SM.pdf` (Osc 1 1,5 Vpp; Osc 2 pulso 2 Vpp, rampa 3,5 V; Osc 3 6 Vpp); os outros ficam como nota.
+4. Trapézio: ±3 V nos dois plugins.
+5. Artigos: Pedro colocou PDFs em `docs/fontes/` (conferir antes da etapa 4).
+6. Plugin é **instrumento** (MIDI sempre funciona) e tenta receber áudio por sidechain; se o Live não permitir, só as entradas externas ficam indisponíveis (versão "efeito" fica para depois).
 
 > Nota de processo: esta pesquisa e este plano foram feitos com o Sonnet 5.5. Você pediu Opus para esta fase. Recomendo que você releia com atenção as seções 3.3 (matriz), 3.6 (filtro) e 3.7 (anel); se quiser, refazemos só essas no Opus antes de aprovar.
 

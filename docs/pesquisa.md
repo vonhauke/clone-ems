@@ -174,7 +174,7 @@ Cada afirmação tem uma etiqueta:
 
 ---
 
-## 5. Perguntas que preciso que você decida antes da aprovação
+## 5. Perguntas (todas respondidas em 2026-12-13; ver "Decisões registradas" em `plano.md`)
 
 1. **Portamento do KS.** Nenhum documento da EMS descreve portamento; só aparece como placa extra em um clone. Proponho **não incluir na v1** (fidelidade), e talvez uma opção "extras" depois. Ok?
 2. **Rejeição do anel.** Proponho modelar o vazamento em volts (típico 5 mVpp, máx. 10 mVpp com 1,5 Vpp de entrada) em vez de "−60 dB". Ok?
