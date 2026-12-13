@@ -1,0 +1,4 @@
+# Copyrighted sources stay out of Git
+docs/fontes/*
+!docs/fontes/pesquisa-base.md
+.remember/
