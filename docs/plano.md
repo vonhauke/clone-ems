@@ -123,7 +123,7 @@ Se um teste falhar três vezes seguidas sem causa, paro e sugiro trocar para o O
 
 ## 6. Riscos
 
-- **R1 — Áudio de entrada em instrumento no Ableton.** O Live em geral não manda áudio de pista para instrumentos VST3. Teste na etapa 1. Alternativa: entrada só por sidechain; ou versão efeito.
+- **R1 — Áudio de entrada em instrumento no Ableton. RESOLVIDO (2026-12-13, teste do Pedro no Live/Mac):** os dois plugins carregam como instrumentos com MIDI e o Live mostra o seletor **Sidechain** (escolha de pista, Post FX, Gain, Mix). As entradas externas usarão esse caminho. Falta só conferir que o áudio chega de fato quando houver som (etapa 6).
 - **R2 — Layout da matriz Mk2** deduzido; o mapa fica trocável.
 - **R3 — Filtro:** os artigos não foram lidos; o modelo de 3 estados não foi revisado por pares. Mitigação: referência offline.
 - **R4 — Mola sem medição.**
