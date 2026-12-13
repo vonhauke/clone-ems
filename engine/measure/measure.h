@@ -42,6 +42,27 @@ double joystickVolts();
 double meterControl(double volts);
 double meterSignal(double vppSine);
 
+// --- stage 3: oscillators and noise ---
+// Frequency (Hz) of an oscillator at a dial setting, measured from the waveform (zero crossings)
+// for f >= 20 Hz, from the phase increment below that.
+double oscFrequency(int osc, double dial, double tolerancePct = 0.0, unsigned seed = 1, float cvColumnVolts = 0.0f);
+// Peak-to-peak level (V) of wave a (0) or b (1) of an oscillator at shape 5 unless given.
+double oscVpp(int osc, int wave, double shape = 5.0);
+// THD of Osc 1's sine at a shape setting.
+double osc1SineThd(double shape);
+// Duty cycle (fraction high) of the pulse of Osc 2/3 at a shape setting.
+double oscPulseDuty(int osc, double shape);
+// Largest beat rate |f1 - f2| (Hz) between Osc 1 and Osc 2 from 261 Hz to ~2 kHz, after retuning at 261 Hz.
+double oscTrackingBeats(double tolerancePct, unsigned seed);
+// Noise: Vpp (0.3 .. 99.7 percentile, as a scope shows it) and band-power difference
+// (high 8-16 kHz minus low 100-400 Hz, dB) at a colour setting.
+double noiseVpp(double colour);
+double noiseTiltDb(double colour);
+// Through the matrix: output signal-out Vpp with Osc 1 ramp at full level -> out 1, level 5.
+double osc1RampToOutputVpp();
+// Octaves of Osc 1 per volt of source EMF through one 2k7 pin (joystick row 15 -> column I).
+double osc1CvOctavesPerVolt();
+
 std::vector<Row> factoryTable();
 
 }  // namespace monza::measure

@@ -1,6 +1,8 @@
 add_library(monza_engine STATIC
   src/version.cpp
   src/matrix.cpp
+  src/vco.cpp
+  src/noise.cpp
   src/output_channel.cpp
   src/input_amp.cpp
   src/meter.cpp
@@ -23,7 +25,7 @@ if(MONZA_BUILD_TESTS)
     GIT_TAG v3.5.4
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(catch2)
-  add_executable(monza_tests tests/test_smoke.cpp tests/test_matrix.cpp tests/test_factory.cpp)
+  add_executable(monza_tests tests/test_smoke.cpp tests/test_matrix.cpp tests/test_factory.cpp tests/test_oscillators.cpp)
   target_link_libraries(monza_tests PRIVATE monza_measure Catch2::Catch2WithMain)
   enable_testing()
   add_test(NAME monza_tests COMMAND monza_tests)

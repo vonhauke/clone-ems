@@ -7,6 +7,8 @@
 
 #include "monza/input_amp.h"
 #include "monza/matrix.h"
+#include "monza/noise.h"
+#include "monza/vco.h"
 #include "monza/meter.h"
 #include "monza/output_channel.h"
 #include "monza/oversampler.h"
@@ -21,6 +23,14 @@ struct EngineParams {
   float outPan[2] = {5.0f, 5.0f};
   float inLevel[2] = {0.0f, 0.0f};
   bool inMic[2] = {false, false};
+  // Oscillators: dial / shape 0..10 for Osc 1, 2, 3.
+  float oscDial[3] = {5.0f, 5.0f, 5.0f};
+  float oscShape[3] = {5.0f, 5.0f, 5.0f};
+  // Level pots (0..10) of each wave: Osc1 sine, Osc1 ramp, Osc2 pulse, Osc2 tri/ramp,
+  // Osc3 square, Osc3 tri/ramp.
+  float waveLevel[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  float noiseColour = 5.0f, noiseLevel = 0.0f;
+  float osc3Leak = 0.0f;                    // 0..1: factory defect (C70) leaking Osc 3 into Osc 2
   float joyX = 0.0f, joyY = 0.0f;           // -1..1
   float joyRangeX = 10.0f, joyRangeY = 10.0f;
   bool meterControl = false;
@@ -38,6 +48,10 @@ class Engine {
   static constexpr double kLevelPotOhms = 5000.0;     // VR24/25/26/33 are 5K log
   static constexpr double kFeedbackOhms = 18000.0;    // R309 / R310 to rows 1-2
   static constexpr double kFeedbackHz = 5.7;          // 1 uF into ~28 kohm
+  static constexpr double kPanelPotOhms = 5000.0;     // wave level pots VR13..VR21, VR26 (5K log)
+
+  // Waves that can drive a matrix row.
+  enum Wave { WO1Sine, WO1Ramp, WO2Pulse, WO2Tri, WO3Square, WO3Tri, WNoise, kWaves };
 
   Engine();
   void prepare(double hostRate);
@@ -66,6 +80,8 @@ class Engine {
                    float* outRVolts, int nCore);
 
   float lastAmp(int ch) const { return amp_[ch]; }
+  const Vco& osc(int i) const { return osc_[i]; }
+  float lastWave(int w) const { return wave_[w]; }
   float lastColumn(int c) const { return vcol_[c]; }
   float lastRow(int r) const { return vth_[r]; }
 
@@ -80,6 +96,15 @@ class Engine {
   Tolerance tol_;
   PinMatrix matrix_;
   OutputChannel out_[2];
+  Vco osc_[3] = {Vco(Vco::Kind::Osc1), Vco(Vco::Kind::Osc2), Vco(Vco::Kind::Osc3)};
+  Noise noise_;
+  Smoother sOscDial_[3], sOscShape_[3], sWaveLevel_[6], sNoiseColour_, sNoiseLevel_;
+  float wave_[kWaves] = {};
+  double waveWiper_[kWaves] = {};
+  // Per row: up to two waves feeding it, with their Thevenin coefficients.
+  int rowWave_[kMatrixSize][2] = {};
+  float rowK_[kMatrixSize][2] = {};
+  uint64_t seed_ = 1;
   InputAmp in_[2];
   Meter meter_;
   Oversampler4 upL_, upR_, downL_, downR_;

@@ -13,6 +13,9 @@
 namespace monza {
 
 constexpr int kMatrixSize = 16;
+// Column voltage produced by 1 V of source EMF through one 2k7 pin into a 10 kohm input.
+// The manual's CV sensitivities (0.32 V/oct ...) are quoted "including the 2.7 kohm pin".
+constexpr double kPinReference = 10000.0 / 12700.0;
 
 enum class PinType : uint8_t { None = 0, White = 1, Red = 2, Green = 3 };
 

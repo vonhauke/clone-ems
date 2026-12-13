@@ -44,6 +44,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout
     l.add(knob("in" + n + "_level", "Input " + n + " level", 0.0f));
     l.add(std::make_unique<APB>(juce::ParameterID{"in" + n + "_mic", 1}, "Input " + n + " mic", false));
   }
+  const char* oscName[3] = {"Osc 1", "Osc 2", "Osc 3"};
+  for (int i = 0; i < 3; ++i) {
+    l.add(knob("osc" + juce::String(i + 1) + "_freq", juce::String(oscName[i]) + " frequency", 5.0f));
+    l.add(knob("osc" + juce::String(i + 1) + "_shape", juce::String(oscName[i]) + " shape", 5.0f));
+  }
+  l.add(knob("osc1_sine_level", "Osc 1 sine level", 0.0f));
+  l.add(knob("osc1_ramp_level", "Osc 1 ramp level", 0.0f));
+  l.add(knob("osc2_pulse_level", "Osc 2 pulse level", 0.0f));
+  l.add(knob("osc2_tri_level", "Osc 2 tri/ramp level", 0.0f));
+  l.add(knob("osc3_square_level", "Osc 3 square level", 0.0f));
+  l.add(knob("osc3_tri_level", "Osc 3 tri/ramp level", 0.0f));
+  l.add(knob("noise_colour", "Noise colour", 5.0f));
+  l.add(knob("noise_level", "Noise level", 0.0f));
+  l.add(std::make_unique<APF>(juce::ParameterID{"osc3_leak", 1}, "Osc 3 leak into Osc 2 (defect)",
+                              Range(0.0f, 1.0f, 0.01f), 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_x", 1}, "Joystick X", Range(-1.0f, 1.0f, 0.001f), 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_y", 1}, "Joystick Y", Range(-1.0f, 1.0f, 0.001f), 0.0f));
   l.add(knob("joy_range_x", "Joystick range X", 10.0f));
@@ -78,6 +93,15 @@ monza::EngineParams MonzaProcessor::readParams() const {
     p.inLevel[i] = value(apvts, il[i]);
     p.inMic[i] = value(apvts, im[i]) > 0.5f;
   }
+  static const char* of[3] = {"osc1_freq", "osc2_freq", "osc3_freq"};
+  static const char* os[3] = {"osc1_shape", "osc2_shape", "osc3_shape"};
+  for (int i = 0; i < 3; ++i) { p.oscDial[i] = value(apvts, of[i]); p.oscShape[i] = value(apvts, os[i]); }
+  static const char* wl[6] = {"osc1_sine_level", "osc1_ramp_level", "osc2_pulse_level",
+                              "osc2_tri_level", "osc3_square_level", "osc3_tri_level"};
+  for (int k = 0; k < 6; ++k) p.waveLevel[k] = value(apvts, wl[k]);
+  p.noiseColour = value(apvts, "noise_colour");
+  p.noiseLevel = value(apvts, "noise_level");
+  p.osc3Leak = value(apvts, "osc3_leak");
   p.joyX = value(apvts, "joy_x");
   p.joyY = value(apvts, "joy_y");
   p.joyRangeX = value(apvts, "joy_range_x");

@@ -85,7 +85,7 @@ MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p
     ctls_.push_back(std::move(c));
   }
   setResizable(true, true);
-  setSize(1100, 640);
+  setSize(1300, 760);
   startTimerHz(20);
 }
 
@@ -101,11 +101,17 @@ void MatrixEditor::resized() {
   meter_.setBounds(top.withTrimmedLeft(12));
   grid_.setBounds(left.withTrimmedTop(6));
   area.removeFromLeft(12);
-  const int rowH = std::max(20, area.getHeight() / std::max<int>(1, static_cast<int>(ctls_.size())));
+  // Two columns of controls.
+  const int perCol = (static_cast<int>(ctls_.size()) + 1) / 2;
+  const int rowH = std::max(18, area.getHeight() / std::max(1, perCol));
+  const int colW = area.getWidth() / 2;
+  int i = 0;
   for (auto& c : ctls_) {
-    auto r = area.removeFromTop(rowH);
-    c.label->setBounds(r.removeFromLeft(150));
+    const int col = i / perCol, row = i % perCol;
+    juce::Rectangle<int> r(area.getX() + col * colW, area.getY() + row * rowH, colW - 6, rowH);
+    c.label->setBounds(r.removeFromLeft(120));
     c.slider->setBounds(r);
+    ++i;
   }
 }
 

@@ -5,6 +5,8 @@
 
 #include "monza/engine.h"
 #include "monza/input_amp.h"
+#include "monza/noise.h"
+#include "monza/vco.h"
 #include "monza/util.h"
 
 namespace monza::measure {
@@ -204,6 +206,187 @@ double meterSignal(double vppSine) {
   return g.e.meterNeedle();
 }
 
+namespace {
+Vco::Kind kindOf(int osc) { return osc == 0 ? Vco::Kind::Osc1 : osc == 1 ? Vco::Kind::Osc2 : Vco::Kind::Osc3; }
+constexpr double kCore = 192000.0;
+
+struct VcoRig {
+  Vco v;
+  Vco::Out last{};
+  VcoRig(int osc, double dial, double shape, double tolPct, unsigned seed, int index)
+      : v(kindOf(osc)) {
+    Tolerance t;
+    t.setSeed(seed);
+    t.setAmount(static_cast<float>(tolPct / 100.0));
+    v.setIndex(index);
+    v.prepare(kCore);
+    v.setTolerance(t);
+    v.setControls(static_cast<float>(dial), static_cast<float>(shape), 0);
+  }
+};
+
+// Radix-2 FFT power spectrum, Hann window, averaged over segments of n samples.
+std::vector<double> psd(const std::vector<float>& x, int n) {
+  std::vector<double> acc(n / 2, 0.0);
+  const int segs = static_cast<int>(x.size()) / n;
+  for (int s = 0; s < segs; ++s) {
+    std::vector<double> re(n), im(n, 0.0);
+    for (int i = 0; i < n; ++i) re[i] = x[s * n + i] * (0.5 - 0.5 * std::cos(2.0 * kPi * i / n));
+    for (int i = 1, j = 0; i < n; ++i) {
+      int bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+    }
+    for (int len = 2; len <= n; len <<= 1) {
+      const double ang = -2.0 * kPi / len;
+      for (int i = 0; i < n; i += len)
+        for (int k = 0; k < len / 2; ++k) {
+          const double wr = std::cos(ang * k), wi = std::sin(ang * k);
+          const double ur = re[i + k], ui = im[i + k];
+          const double vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi;
+          const double vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+          re[i + k] = ur + vr; im[i + k] = ui + vi;
+          re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+        }
+    }
+    for (int i = 0; i < n / 2; ++i) acc[i] += re[i] * re[i] + im[i] * im[i];
+  }
+  return acc;
+}
+double bandPower(const std::vector<double>& p, int n, double fs, double lo, double hi) {
+  double s = 0.0;
+  for (int i = 1; i < n / 2; ++i) {
+    const double f = i * fs / n;
+    if (f >= lo && f < hi) s += p[i];
+  }
+  return s;
+}
+}  // namespace
+
+double oscFrequency(int osc, double dial, double tolPct, unsigned seed, float cv) {
+  VcoRig g(osc, dial, 5.0, tolPct, seed, osc);
+  g.v.process(cv);
+  const double nominal = g.v.lastFrequency();
+  if (nominal < 20.0) return nominal;
+  const int n = static_cast<int>(std::min(4.0, std::max(0.5, 60.0 / nominal)) * kCore);
+  std::vector<float> y(n);
+  for (int i = 0; i < n; ++i) y[i] = g.v.process(cv).b;
+  const float mid = 0.5f * (*std::min_element(y.begin(), y.end()) + *std::max_element(y.begin(), y.end()));
+  double first = -1.0, last = -1.0;
+  int count = 0;
+  for (int i = 1; i < n; ++i) {
+    if (y[i - 1] < mid && y[i] >= mid) {
+      const double t = i - 1 + (mid - y[i - 1]) / (y[i] - y[i - 1]);
+      if (first < 0) first = t; else ++count;
+      last = t;
+    }
+  }
+  return count > 0 ? count * kCore / (last - first) : 0.0;
+}
+
+double oscVpp(int osc, int wave, double shape) {
+  VcoRig g(osc, osc == 2 ? 8.0 : 5.0, shape, 0.0, 1, osc);
+  const int n = static_cast<int>(0.3 * kCore);
+  float lo = 1e9f, hi = -1e9f;
+  for (int i = 0; i < n; ++i) {
+    const auto o = g.v.process(0.0f);
+    const float v = wave == 0 ? o.a : o.b;
+    lo = std::min(lo, v); hi = std::max(hi, v);
+  }
+  return hi - lo;
+}
+
+double osc1SineThd(double shape) {
+  VcoRig g(0, 6.0, shape, 0.0, 1, 0);  // 261 Hz
+  std::vector<float> y(static_cast<size_t>(0.5 * kCore));
+  for (auto& s : y) s = g.v.process(0.0f).a;
+  return thd(y, y.size() / 2, 261.0, kCore, 9);
+}
+
+double oscPulseDuty(int osc, double shape) {
+  VcoRig g(osc, osc == 2 ? 8.0 : 5.0, shape, 0.0, 1, osc);
+  const int n = static_cast<int>(0.4 * kCore);
+  int high = 0;
+  for (int i = 0; i < n; ++i) if (g.v.process(0.0f).a > 0.0f) ++high;
+  return static_cast<double>(high) / n;
+}
+
+double oscTrackingBeats(double tolPct, unsigned seed) {
+  VcoRig a(0, 6.0, 5.0, tolPct, seed, 0), b(1, 6.0, 5.0, tolPct, seed, 1);
+  a.v.process(0.0f); b.v.process(0.0f);
+  // Retune Osc 2 with its dial (the vernier) until there are no beats at 261 Hz.
+  const double f1 = a.v.lastFrequency();
+  double dial = 6.0;
+  for (int it = 0; it < 30; ++it) {
+    b.v.setControls(static_cast<float>(dial), 5.0f, 0);
+    b.v.process(0.0f);
+    dial += std::log2(f1 / b.v.lastFrequency()) / 1.5;
+  }
+  b.v.setControls(static_cast<float>(dial), 5.0f, 0);
+  double worst = 0.0;
+  for (double oct = 0.0; oct <= 3.0 + 1e-9; oct += 0.25) {
+    const float cv = static_cast<float>(oct * 0.32 * kPinReference);
+    a.v.process(cv); b.v.process(cv);
+    worst = std::max(worst, std::abs(a.v.lastFrequency() - b.v.lastFrequency()));
+  }
+  return worst;
+}
+
+namespace {
+std::vector<float> noiseRun(double colour, double seconds) {
+  Noise n;
+  n.prepare(kCore, 12345);
+  n.setColour(static_cast<float>(colour));
+  std::vector<float> y(static_cast<size_t>(seconds * kCore));
+  for (auto& s : y) s = n.process();
+  return y;
+}
+}  // namespace
+
+double noiseVpp(double colour) {
+  auto y = noiseRun(colour, 2.0);
+  std::sort(y.begin(), y.end());
+  return y[static_cast<size_t>(0.997 * (y.size() - 1))] - y[static_cast<size_t>(0.003 * (y.size() - 1))];
+}
+
+double noiseTiltDb(double colour) {
+  const int n = 8192;
+  auto y = noiseRun(colour, 4.0);
+  const auto p = psd(y, n);
+  const double lo = bandPower(p, n, kCore, 100.0, 400.0) / 300.0;
+  const double hi = bandPower(p, n, kCore, 8000.0, 16000.0) / 8000.0;
+  return 10.0 * std::log10(hi / lo);
+}
+
+double osc1RampToOutputVpp() {
+  Rig g;
+  g.p.outLevel[0] = 5.0f;
+  g.p.oscDial[0] = 6.0f;
+  g.p.waveLevel[1] = 10.0f;  // Osc 1 ramp at full level, sine at 0
+  g.apply();
+  g.e.setPin(2, 0, PinType::White);  // row 3 (Osc 1) -> column A
+  g.e.reset();
+  std::vector<float> l, r;
+  g.run(0.6, l, r);
+  return vpp(l, static_cast<size_t>(0.3 * g.fs()));
+}
+
+double osc1CvOctavesPerVolt() {
+  auto freqAt = [](float emf) {
+    Rig g;
+    g.p.joyX = emf / 2.0f;     // +-2 V full deflection
+    g.p.joyRangeX = 10.0f;
+    g.apply();
+    g.e.setPin(14, 8, PinType::White);  // row 15 (stick X) -> column I (Osc 1 CV)
+    g.e.reset();
+    std::vector<float> l, r;
+    g.run(0.05, l, r);
+    return g.e.osc(0).lastFrequency();
+  };
+  return std::log2(freqAt(0.32f) / freqAt(0.0f)) / 0.32;
+}
+
 std::vector<Row> factoryTable() {
   std::vector<Row> t;
   const char* sm = "EMS SM.pdf, Output Channels";
@@ -231,6 +414,38 @@ std::vector<Row> factoryTable() {
   t.push_back({"Medidor", "Modo controle, +1 V na fonte", "fundo de escala (+1)", "Handbook p.15", meterControl(1.0), "", 0.95, 1.05});
   t.push_back({"Medidor", "Modo controle, -0,5 V na fonte", "-0,5 (zero no centro)", "Handbook p.15", meterControl(-0.5), "", -0.55, -0.45});
   t.push_back({"Medidor", "Modo sinal, seno de 4 Vpp", "fundo de escala (1)", "Handbook p.15", meterSignal(4.0), "", 0.9, 1.05});
+  // ---- Stage 3 ----
+  const char* e1 = "EMS SM.pdf, Oscillator 1 (p.22)";
+  const char* e2 = "EMS SM.pdf, Oscillator 2 (p.24)";
+  const char* e3 = "EMS SM.pdf, Oscillator 3 (p.26)";
+  t.push_back({"Osc 1", "Dial 6", "261 Hz", e1, oscFrequency(0, 6.0), "Hz", 259.0, 263.0});
+  t.push_back({"Osc 1", "Dial 8", "2088 Hz (fábrica: ±1 divisão; aqui ±3 %)", e1, oscFrequency(0, 8.0), "Hz", 2025.0, 2150.0});
+  t.push_back({"Osc 1", "Seno, Shape 5", "≈ 1,5 Vpp", e1, oscVpp(0, 0), "Vpp", 1.35, 1.65});
+  t.push_back({"Osc 1", "Rampa", "≈ 1,5 Vpp", e1, oscVpp(0, 1), "Vpp", 1.35, 1.65});
+  t.push_back({"Osc 1", "Seno limpo com Shape em 5 (THD)", "senoidal", e1, osc1SineThd(5.0) * 100.0, "%", 0.0, 1.0});
+  t.push_back({"Osc 1", "Shape em 10 distorce o seno (THD)", "Shape altera a forma", e1, osc1SineThd(10.0) * 100.0, "%", 3.0, 100.0});
+  t.push_back({"Osc 2", "Dial 6", "261 Hz", e2, oscFrequency(1, 6.0), "Hz", 259.0, 263.0});
+  t.push_back({"Osc 2", "Dial 8", "≈ 2088 Hz", e2, oscFrequency(1, 8.0), "Hz", 2025.0, 2150.0});
+  t.push_back({"Osc 2", "Dial 10", "≥ 10 kHz", e2, oscFrequency(1, 10.0), "Hz", 10000.0, 1e9});
+  t.push_back({"Osc 2", "Pulso", "2 Vpp", e2, oscVpp(1, 0), "Vpp", 1.8, 2.2});
+  t.push_back({"Osc 2", "Rampa/triângulo", "3,5 V", e2, oscVpp(1, 1), "Vpp", 3.15, 3.85});
+  double worstBeat = 0.0;
+  for (unsigned s = 1; s <= 20; ++s) worstBeat = std::max(worstBeat, oscTrackingBeats(100.0, s));
+  t.push_back({"Osc 1 × Osc 2", "Rastreio de 261 Hz a ~2 kHz (pior de 20 unidades, tolerância 100 %)", "≤ 3 batimentos/s", e2, worstBeat, "Hz", 0.0, 3.0});
+  t.push_back({"Osc 3", "Dial 8", "63 Hz", e3, oscFrequency(2, 8.0), "Hz", 61.0, 65.0});
+  t.push_back({"Osc 3", "Dial 10", "500 Hz", e3, oscFrequency(2, 10.0), "Hz", 485.0, 515.0});
+  t.push_back({"Osc 3", "Dial 0: período", "> 20 s", e3, 1.0 / oscFrequency(2, 0.0), "s", 20.0, 1e9});
+  t.push_back({"Osc 3", "Triângulo, Shape 5", "~5–6 Vpp (6 Vpp no desenho)", e3, oscVpp(2, 1), "Vpp", 5.0, 6.5});
+  t.push_back({"Osc 3", "Quadrada, Shape 5", "~5 Vpp", e3, oscVpp(2, 0), "Vpp", 4.5, 5.5});
+  t.push_back({"Osc 3", "Quadrada em Shape 5: largura", "50 %", e3, oscPulseDuty(2, 5.0) * 100.0, "%", 48.0, 52.0});
+  t.push_back({"Osc 3", "Quadrada em Shape 0: largura (rampa)", "≈ 0 %", e3, oscPulseDuty(2, 0.0) * 100.0, "%", 0.0, 3.0});
+  t.push_back({"Osc 3", "Quadrada em Shape 10: largura (rampa)", "≈ 100 %", e3, oscPulseDuty(2, 10.0) * 100.0, "%", 97.0, 100.0});
+  t.push_back({"Ruído", "Colour 5, nível máximo", "≈ 3 Vpp", "EMS SM.pdf, Noise (p.28)", noiseVpp(5.0), "Vpp", 2.7, 3.3});
+  t.push_back({"Ruído", "Colour 5: inclinação agudo − grave", "branco (plano)", "13c5a8.pdf p.29", noiseTiltDb(5.0), "dB", -1.5, 1.5});
+  t.push_back({"Ruído", "Colour 0: inclinação agudo − grave", "grave (vermelho)", "13c5a8.pdf p.29", noiseTiltDb(0.0), "dB", -60.0, -10.0});
+  t.push_back({"Ruído", "Colour 10: inclinação agudo − grave", "agudo (azul)", "13c5a8.pdf p.29", noiseTiltDb(10.0), "dB", 10.0, 60.0});
+  t.push_back({"Matriz × Osc", "Rampa do Osc 1 em nível máximo → saída 1 (nível 5)", "~1 Vpp", "EMS SM.pdf, Output Channels", osc1RampToOutputVpp(), "Vpp", 0.8, 1.2});
+  t.push_back({"Matriz × Osc", "Sensibilidade do Osc 1 por um pino de 2k7", "0,32 V/oit → 3,1 oit/V", "UserManual p.5", osc1CvOctavesPerVolt(), "oit/V", 2.9, 3.2});
   return t;
 }
 

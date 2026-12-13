@@ -37,6 +37,8 @@ constexpr uint64_t kPin = 0x10000;          // + type*256 + row*16 + col
 constexpr uint64_t kOutGain = 0x20000;      // + channel
 constexpr uint64_t kOutFloor = 0x20010;     // + channel
 constexpr uint64_t kInGain = 0x20020;       // + channel
+constexpr uint64_t kOsc = 0x30000;          // + osc*16 + item (see vco.cpp)
+constexpr uint64_t kNoise = 0x31000;        // + item
 }  // namespace tolkey
 
 }  // namespace monza

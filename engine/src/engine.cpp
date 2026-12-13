@@ -12,6 +12,7 @@ constexpr double kKnobSmoothSec = 0.010;
 
 Engine::Engine() : layout_(&matrixLayout(LayoutId::Synthi)) {
   for (int i = 0; i < 2; ++i) { out_[i].setIndex(i); in_[i].setIndex(i); }
+  for (int i = 0; i < 3; ++i) osc_[i].setIndex(i);
   setParams(params_);
 }
 
@@ -21,6 +22,8 @@ void Engine::prepare(double hostRate) {
   for (auto& o : out_) o.prepare(coreRate_);
   for (auto& i : in_) i.prepare(coreRate_);
   meter_.prepare(coreRate_);
+  for (auto& o : osc_) o.prepare(coreRate_);
+  noise_.prepare(coreRate_, seed_);
   for (auto& h : fbHp_) h.setCutoff(kFeedbackHz, coreRate_);
   const double ctlRate = hostRate / kControlBlockHost;
   for (int i = 0; i < 2; ++i) {
@@ -29,6 +32,10 @@ void Engine::prepare(double hostRate) {
     sPan_[i].setTime(kKnobSmoothSec, ctlRate);
     sInLevel_[i].setTime(kKnobSmoothSec, ctlRate);
   }
+  for (int i = 0; i < 3; ++i) { sOscDial_[i].setTime(kKnobSmoothSec, ctlRate); sOscShape_[i].setTime(kKnobSmoothSec, ctlRate); }
+  for (auto& s : sWaveLevel_) s.setTime(kKnobSmoothSec, ctlRate);
+  sNoiseColour_.setTime(kKnobSmoothSec, ctlRate);
+  sNoiseLevel_.setTime(kKnobSmoothSec, ctlRate);
   sJoyX_.setTime(kKnobSmoothSec, ctlRate);
   sJoyY_.setTime(kKnobSmoothSec, ctlRate);
   sRangeX_.setTime(kKnobSmoothSec, ctlRate);
@@ -40,6 +47,9 @@ void Engine::reset() {
   for (auto& o : out_) o.reset();
   for (auto& i : in_) i.reset();
   meter_.reset();
+  for (auto& o : osc_) o.reset();
+  noise_.prepare(coreRate_, seed_);
+  for (float& w : wave_) w = 0.0f;
   for (auto& h : fbHp_) h.reset();
   upL_.reset(); upR_.reset(); downL_.reset(); downR_.reset();
   amp_[0] = amp_[1] = fb_[0] = fb_[1] = 0.0f;
@@ -63,12 +73,14 @@ void Engine::setParams(const EngineParams& p) {
   matrix_.setTolerance(tol_);
   for (auto& o : out_) o.setTolerance(tol_);
   for (auto& i : in_) i.setTolerance(tol_);
+  for (auto& o : osc_) o.setTolerance(tol_);
   in_[0].setMic(p.inMic[0]);
   in_[1].setMic(p.inMic[1]);
   meter_.setControlMode(p.meterControl);
 }
 
 void Engine::setToleranceSeed(uint64_t s) {
+  seed_ = s;
   tol_.setSeed(s);
   setParams(params_);
 }
@@ -85,6 +97,9 @@ void Engine::updateControls(int nCore) {
       sFilter_[i].reset(p.outFilter[i]); sLevel_[i].reset(p.outLevel[i]);
       sPan_[i].reset(p.outPan[i]); sInLevel_[i].reset(p.inLevel[i]);
     }
+    for (int i = 0; i < 3; ++i) { sOscDial_[i].reset(p.oscDial[i]); sOscShape_[i].reset(p.oscShape[i]); }
+    for (int k = 0; k < 6; ++k) sWaveLevel_[k].reset(p.waveLevel[k]);
+    sNoiseColour_.reset(p.noiseColour); sNoiseLevel_.reset(p.noiseLevel);
     sJoyX_.reset(p.joyX); sJoyY_.reset(p.joyY);
     sRangeX_.reset(p.joyRangeX); sRangeY_.reset(p.joyRangeY);
     smoothersPrimed_ = true;
@@ -97,6 +112,13 @@ void Engine::updateControls(int nCore) {
   const double ry = std::clamp(sRangeY_.next(p.joyRangeY) / 10.0f, 0.0f, 1.0f);
   joyV_[0] = static_cast<float>(kJoystickVolts * std::clamp(sJoyX_.next(p.joyX), -1.0f, 1.0f) * rx);
   joyV_[1] = static_cast<float>(kJoystickVolts * std::clamp(sJoyY_.next(p.joyY), -1.0f, 1.0f) * ry);
+
+  // Oscillators, noise and the level pots that feed the matrix rows.
+  for (int i = 0; i < 3; ++i)
+    osc_[i].setControls(sOscDial_[i].next(p.oscDial[i]), sOscShape_[i].next(p.oscShape[i]), nCore);
+  noise_.setColour(sNoiseColour_.next(p.noiseColour));
+  for (int k = 0; k < 6; ++k) waveWiper_[k] = logTaper(sWaveLevel_[k].next(p.waveLevel[k]) / 10.0);
+  waveWiper_[WNoise] = logTaper(sNoiseLevel_.next(p.noiseLevel) / 10.0);
 
   // Pan network: ramp the coefficients across the control block.
   const PanCoefficients target = solvePanNetwork(sPan_[0].next(p.outPan[0]), sPan_[1].next(p.outPan[1]));
@@ -113,6 +135,39 @@ void Engine::updateControls(int nCore) {
   // Source resistances seen by the matrix.
   for (int r = 0; r < kMatrixSize; ++r) {
     double rs = kSourceDriveOhms;
+    rowWave_[r][0] = rowWave_[r][1] = -1;
+    rowK_[r][0] = rowK_[r][1] = 0.0f;
+    // Wave rows. Synthi layout sums sine+ramp (Osc 1) and pulse+tri (Osc 2) through series
+    // resistors (R292 3K3 / R293 2K7; R294 / R295 2K7): each level pot loads the other branch.
+    auto single = [&](int w) {
+      rowWave_[r][0] = w;
+      rowK_[r][0] = static_cast<float>(waveWiper_[w]);
+      rs = kSourceDriveOhms + potOutputResistance(kPanelPotOhms, waveWiper_[w], 0.0);
+    };
+    auto pair = [&](int wa, double sa, int wb, double sb) {
+      const double d = kSourceDriveOhms;
+      const double ra = d + potOutputResistance(kPanelPotOhms, waveWiper_[wa], 0.0) + sa;
+      const double rb = d + potOutputResistance(kPanelPotOhms, waveWiper_[wb], 0.0) + sb;
+      const double ga = 1.0 / ra, gb = 1.0 / rb;
+      // Nominal levels are read at the row with the other level pot at 0: compensate that loading.
+      const double compA = 1.0 + (d + sa) / (d + sb), compB = 1.0 + (d + sb) / (d + sa);
+      rowWave_[r][0] = wa; rowWave_[r][1] = wb;
+      rowK_[r][0] = static_cast<float>(waveWiper_[wa] * compA * ga / (ga + gb));
+      rowK_[r][1] = static_cast<float>(waveWiper_[wb] * compB * gb / (ga + gb));
+      rs = 1.0 / (ga + gb);
+    };
+    switch (layout_->rows[r]) {
+      case RowSrc::Osc1: pair(WO1Sine, 2700.0, WO1Ramp, 3300.0); break;
+      case RowSrc::Osc2: pair(WO2Pulse, 2700.0, WO2Tri, 2700.0); break;
+      case RowSrc::Osc1Sine: single(WO1Sine); break;
+      case RowSrc::Osc1Ramp: single(WO1Ramp); break;
+      case RowSrc::Osc2Square: single(WO2Pulse); break;
+      case RowSrc::Osc2Tri: single(WO2Tri); break;
+      case RowSrc::Osc3Square: single(WO3Square); break;
+      case RowSrc::Osc3Tri: single(WO3Tri); break;
+      case RowSrc::Noise: single(WNoise); break;
+      default: break;
+    }
     if (testSrc_[r]) {
       rs = testRth_[r];
     } else {
@@ -131,6 +186,20 @@ void Engine::updateControls(int nCore) {
 }
 
 void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
+  // 0. Oscillators and noise. CV comes from the previous sample's column voltages.
+  auto colPrev = [&](ColDst d) {
+    const int c = colOfDst_[static_cast<int>(d)];
+    return c < 0 ? 0.0f : vcol_[c];
+  };
+  const Vco::Out o3 = osc_[2].process(colPrev(ColDst::Osc3CV));
+  osc_[1].setExtraOctaves(params_.osc3Leak * 0.02f * (o3.b / 3.0f));  // ASSUMPTION: magnitude
+  const Vco::Out o1 = osc_[0].process(colPrev(ColDst::Osc1CV));
+  const Vco::Out o2 = osc_[1].process(colPrev(ColDst::Osc2CV));
+  wave_[WO1Sine] = o1.a; wave_[WO1Ramp] = o1.b;
+  wave_[WO2Pulse] = o2.a; wave_[WO2Tri] = o2.b;
+  wave_[WO3Square] = o3.a; wave_[WO3Tri] = o3.b;
+  wave_[WNoise] = noise_.process();
+
   // 1. Row sources (EMF behind the resistance set in updateControls).
   float src[static_cast<int>(RowSrc::Count)] = {};
   src[static_cast<int>(RowSrc::OutCh1)] = fb_[0];
@@ -139,8 +208,16 @@ void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
   src[static_cast<int>(RowSrc::In2)] = static_cast<float>(in_[1].process(in2) * inWiper_[1]);
   src[static_cast<int>(RowSrc::JoyX)] = joyV_[0];
   src[static_cast<int>(RowSrc::JoyY)] = joyV_[1];
-  for (int r = 0; r < kMatrixSize; ++r)
-    vth_[r] = testSrc_[r] ? testSrc_[r](t_) : src[static_cast<int>(layout_->rows[r])];
+  for (int r = 0; r < kMatrixSize; ++r) {
+    if (testSrc_[r]) { vth_[r] = testSrc_[r](t_); continue; }
+    if (rowWave_[r][0] >= 0) {
+      float v = rowK_[r][0] * wave_[rowWave_[r][0]];
+      if (rowWave_[r][1] >= 0) v += rowK_[r][1] * wave_[rowWave_[r][1]];
+      vth_[r] = v;
+    } else {
+      vth_[r] = src[static_cast<int>(layout_->rows[r])];
+    }
+  }
 
   // 2. Matrix.
   matrix_.process(vth_, vcol_);
