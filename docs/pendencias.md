@@ -20,6 +20,27 @@ O que ficou fora do esperado, ou foi suposto sem documento, com o motivo. Atuali
 | Modo "matriz com buffer" | Não feito | Opcional no plano; fica para depois |
 | pluginval no CI | Não feito | Entra numa etapa seguinte |
 
+## Etapa 3 — osciladores 1–3 e ruído
+
+| Item | O que fiz | Por quê / o que falta |
+|---|---|---|
+| Método de modelagem | Acumulador de fase com taxa `f = f_ref · 2^(dial·1,5 + CV/sensibilidade)`, bordas com PolyBLEP/PolyBLAMP, a 4× | Integrador + chave histerética se comportam como oscilador de relaxação ideal nessas taxas. **Não modelei** o conversor exponencial com o par 2C746 (curvatura do V/oit, deriva térmica) nem a histerese real da chave: aparecem só como tolerância de calibração. Fica para a etapa 9 se a escuta pedir |
+| Lei do dial | Exatamente 1,5 oitava por divisão | A fábrica admite ±2 % por divisão e o pote real não é perfeitamente exponencial. Com tolerância ligada: ±1 % na inclinação |
+| Calibração | Dial 6 = 261 Hz (Osc 1/2) e dial 8 = 63 Hz (Osc 3) | Os valores de 2093 Hz (manual) e 261,6 Hz (tabela) foram descartados a favor da fábrica (2088 / 261) |
+| Formas do Osc 2/3 | Shape 0 = rampa subindo e pulso de largura 0; 5 = triângulo e 50 %; 10 = rampa descendo e largura 100 % | Lido do desenho da fábrica (`EMS SM.pdf` p.26). O sentido (qual extremo é rampa subindo) é leitura do desenho |
+| Assimetria em torno de 0 V (Osc 2/3) | Pulso entre −Vpp/2 e +Vpp/2, centrado no meio; a assimetria vem da largura do pulso. Com tolerância: nível DC de até ±0,15 V | O `EMS SM.pdf` diz "não simétricas em relação a 0 V" mas **não dá os níveis DC**. O circuito (deslocador DC e retificador) não foi resolvido no scan. **Pergunta aberta:** se você tiver uma foto de osciloscópio, isso muda o efeito do Osc 2/3 como CV |
+| Faixa do Shape do Osc 1 | Shape 0..10 gira a fração de descida do triângulo de 10 % a 90 %; 5 = seno limpo | Faixa suposta. O formador triângulo→seno é uma curva `sin` ideal (THD 0,2 %); o de diodos real tem espículas no pico |
+| Níveis | Osc 1: seno e rampa 1,5 Vpp; Osc 2: pulso 2 Vpp, rampa 3,5 Vpp; Osc 3: quadrada 5 Vpp, triângulo 6 Vpp | Fábrica. Medidos no nó da linha com o outro potenciômetro de nível em 0 |
+| Resistores em série das saídas | Osc 1: R292 3K3 (rampa) e R293 2K7 (seno); Osc 2: 2K7 e 2K7; Osc 3 e ruído: sem série | A atribuição 3K3 = rampa é suposição. Cada potenciômetro de nível carrega o outro ramo (por isso "desligue a onda que você não quer") |
+| Vazamento do Osc 3 no Osc 2 | Parâmetro `osc3_leak` (0 = sem defeito): FM de até ±0,02 oitava com o triângulo do Osc 3 | **Magnitude inventada**: o manual só diz que existe e depende do Shape do Osc 3. Não depende do Shape no meu modelo |
+| Ruído | Gaussiano; 3 Vpp lidos como ±3σ numa banda suposta de 100 kHz; Colour como divisor passa-baixa/passa-alta em 1,25 kHz | Banda do ruído real, curva real do Colour e o espectro do diodo selecionado não são documentados. O diodo "leva 20–30 s para começar" não foi modelado |
+| Tolerância dos osciladores | Rastreio Osc 1 × 2: ±0,03 % na sensibilidade; Osc 3: ±3 %; amplitudes ±5 % | Escolhidos para passar na especificação de 3 batimentos/s. O Osc 3 (2N5172 comuns, sem par casado) deve ter mais deriva, mas o valor é suposição |
+| CPU | Não medida | Entra quando houver filtro e reverb (etapas 4–5) |
+
+## Correção de infraestrutura
+
+Desde a etapa 1 o CI chamava `ctest` sem que os testes estivessem registrados na raiz do projeto, então a etapa "Test" passava **sem rodar nenhum teste**. Os 16 alvos da etapa 2 que você viu em `medicoes.md` vinham da ferramenta de medições, não do Catch2. Corrigido na etapa 3 (`enable_testing` na raiz e `--no-tests=error`); com os testes realmente rodando, todos passam.
+
 ## Escuta da etapa 2 (Pedro, 13/12, Live no Mac)
 
 Tudo conferido: sidechain → matriz → saída, filtro de tom (sentido aprovado), pan, nível 0 em silêncio, saturação, CV de nível pelo joystick, medidor, estado salvo e restaurado.
