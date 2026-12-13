@@ -1,0 +1,40 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-14
+            name: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test engine
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Ad-hoc codesign (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for f in $(find build -name "*.vst3" -o -name "*.app" | grep Release); do codesign --force --deep -s - "$f"; done
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          mkdir out
+          find build -path "*_artefacts/Release/VST3/*.vst3" -maxdepth 6 -exec cp -R {} out/ \;
+          find build -path "*_artefacts/Release/Standalone/*" -maxdepth 6 \( -name "*.exe" -o -name "*.app" \) -exec cp -R {} out/ \;
+          ls -R out | head -50
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monza-${{ matrix.name }}
+          path: out
