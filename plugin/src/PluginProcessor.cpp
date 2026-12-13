@@ -1,20 +1,58 @@
 #include "PluginProcessor.h"
-#include "monza/version.h"
+
+#include "MatrixEditor.h"
+
+namespace {
+using APF = juce::AudioParameterFloat;
+using APB = juce::AudioParameterBool;
+using APC = juce::AudioParameterChoice;
+using Range = juce::NormalisableRange<float>;
+
+std::unique_ptr<APF> knob(const juce::String& id, const juce::String& name, float def) {
+  return std::make_unique<APF>(juce::ParameterID{id, 1}, name, Range(0.0f, 10.0f, 0.01f), def);
+}
+float value(const juce::AudioProcessorValueTreeState& s, const char* id) {
+  return s.getRawParameterValue(id)->load();
+}
+
+#if defined(MONZA_PANEL_AKS)
+constexpr int kDefaultLayout = 0;  // Synthi
+#else
+constexpr int kDefaultLayout = 0;  // VCS3 Mk2 uses the Synthi layout (deduced); Mk1 is optional
+#endif
+}  // namespace
 
 MonzaProcessor::MonzaProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                         // Sidechain-style input: carries the "external inputs" of the
-                         // original if the host routes audio to an instrument plugin.
+                         // Sidechain: carries the external inputs (input amps 1 and 2).
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "STATE", createLayout()) {}
+      apvts(*this, nullptr, "STATE", createLayout()) {
+  for (auto& p : pins_) p.store(0);
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout() {
   juce::AudioProcessorValueTreeState::ParameterLayout l;
-  // Stage 1 placeholder; the real knobs (0-10 like the panel) arrive in later stages.
-  l.add(std::make_unique<juce::AudioParameterFloat>(
-      juce::ParameterID{"tolerance", 1}, "Component tolerance",
-      juce::NormalisableRange<float>(0.0f, 100.0f), 0.0f));
+  for (int ch = 1; ch <= 2; ++ch) {
+    const juce::String n(ch);
+    l.add(knob("out" + n + "_level", "Output " + n + " level", 0.0f));
+    l.add(knob("out" + n + "_filter", "Output " + n + " filter", 5.0f));
+    l.add(knob("out" + n + "_pan", "Output " + n + " pan", ch == 1 ? 3.0f : 7.0f));
+  }
+  for (int ch = 1; ch <= 2; ++ch) {
+    const juce::String n(ch);
+    l.add(knob("in" + n + "_level", "Input " + n + " level", 0.0f));
+    l.add(std::make_unique<APB>(juce::ParameterID{"in" + n + "_mic", 1}, "Input " + n + " mic", false));
+  }
+  l.add(std::make_unique<APF>(juce::ParameterID{"joy_x", 1}, "Joystick X", Range(-1.0f, 1.0f, 0.001f), 0.0f));
+  l.add(std::make_unique<APF>(juce::ParameterID{"joy_y", 1}, "Joystick Y", Range(-1.0f, 1.0f, 0.001f), 0.0f));
+  l.add(knob("joy_range_x", "Joystick range X", 10.0f));
+  l.add(knob("joy_range_y", "Joystick range Y", 10.0f));
+  l.add(std::make_unique<APB>(juce::ParameterID{"meter_control", 1}, "Meter: control volts", false));
+  l.add(std::make_unique<APF>(juce::ParameterID{"tolerance", 1}, "Component tolerance",
+                              Range(0.0f, 100.0f, 0.1f), 0.0f));
+  l.add(std::make_unique<APC>(juce::ParameterID{"matrix_layout", 1}, "Matrix layout",
+                              juce::StringArray{"Synthi / VCS3 Mk2", "VCS3 Mk1"}, kDefaultLayout));
   return l;
 }
 
@@ -26,32 +64,132 @@ const juce::String MonzaProcessor::getName() const {
 #endif
 }
 
-void MonzaProcessor::prepareToPlay(double, int) {}
+monza::EngineParams MonzaProcessor::readParams() const {
+  monza::EngineParams p;
+  const char* lv[2] = {"out1_level", "out2_level"};
+  const char* fl[2] = {"out1_filter", "out2_filter"};
+  const char* pn[2] = {"out1_pan", "out2_pan"};
+  const char* il[2] = {"in1_level", "in2_level"};
+  const char* im[2] = {"in1_mic", "in2_mic"};
+  for (int i = 0; i < 2; ++i) {
+    p.outLevel[i] = value(apvts, lv[i]);
+    p.outFilter[i] = value(apvts, fl[i]);
+    p.outPan[i] = value(apvts, pn[i]);
+    p.inLevel[i] = value(apvts, il[i]);
+    p.inMic[i] = value(apvts, im[i]) > 0.5f;
+  }
+  p.joyX = value(apvts, "joy_x");
+  p.joyY = value(apvts, "joy_y");
+  p.joyRangeX = value(apvts, "joy_range_x");
+  p.joyRangeY = value(apvts, "joy_range_y");
+  p.meterControl = value(apvts, "meter_control") > 0.5f;
+  p.tolerance = value(apvts, "tolerance");
+  p.layout = static_cast<int>(value(apvts, "matrix_layout"));
+  return p;
+}
+
+void MonzaProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+  engine_.setToleranceSeed(seed_.load());
+  engine_.setParams(readParams());
+  engine_.prepare(sampleRate);
+  appliedVersion_ = 0;
+  appliedSeed_ = seed_.load();
+  scratchBlock_ = std::max(64, samplesPerBlock);
+  scratch_.assign(static_cast<size_t>(3 * scratchBlock_), 0.0f);
+  setLatencySamples(monza::Engine::latencySamples());
+}
 
 bool MonzaProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
   if (l.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
   const auto in = l.getChannelSet(true, 0);
-  return in.isDisabled() || in == juce::AudioChannelSet::stereo() ||
-         in == juce::AudioChannelSet::mono();
+  return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
 void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
   juce::ScopedNoDenormals noDenormals;
-  midi.clear();      // stage 1: MIDI is accepted but not used yet
-  buffer.clear();    // stage 1: silent plugin
+  midi.clear();  // MIDI arrives in stage 6/7
+
+  const uint32_t v = pinsVersion_.load(std::memory_order_acquire);
+  if (v != appliedVersion_) {
+    for (int r = 0; r < 16; ++r)
+      for (int c = 0; c < 16; ++c)
+        engine_.setPin(r, c, static_cast<monza::PinType>(pins_[r * 16 + c].load(std::memory_order_relaxed)));
+    appliedVersion_ = v;
+  }
+  const uint64_t seed = seed_.load();
+  if (seed != appliedSeed_) { engine_.setToleranceSeed(seed); appliedSeed_ = seed; }
+  engine_.setParams(readParams());
+
+  const int n = buffer.getNumSamples();
+  if (scratch_.empty()) { buffer.clear(); return; }
+  auto in = getBusBuffer(buffer, true, 0);
+  const float* inL = in.getNumChannels() > 0 ? in.getReadPointer(0) : nullptr;
+  const float* inR = in.getNumChannels() > 1 ? in.getReadPointer(1) : inL;
+  auto out = getBusBuffer(buffer, false, 0);
+  float* outL = out.getWritePointer(0);
+  float* outR = out.getNumChannels() > 1 ? out.getWritePointer(1) : nullptr;
+  // Process in chunks through preallocated scratch (input and output may share memory).
+  const int chunk = scratchBlock_;
+  float* sL = scratch_.data();
+  float* sR = sL + chunk;
+  float* sOut = sR + chunk;
+  for (int done = 0; done < n; done += chunk) {
+    const int m = std::min(chunk, n - done);
+    if (inL != nullptr) {
+      std::copy(inL + done, inL + done + m, sL);
+      std::copy(inR + done, inR + done + m, sR);
+    }
+    engine_.process(inL ? sL : nullptr, inL ? sR : nullptr, outL + done, outR ? outR + done : sOut, m);
+  }
+  for (int ch = out.getNumChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear(ch, 0, n);
+  meter_.store(engine_.meterNeedle());
 }
 
-juce::AudioProcessorEditor* MonzaProcessor::createEditor() {
-  return new juce::GenericAudioProcessorEditor(*this);
+monza::PinType MonzaProcessor::getPin(int r, int c) const {
+  return static_cast<monza::PinType>(pins_[r * 16 + c].load());
+}
+
+void MonzaProcessor::setPin(int r, int c, monza::PinType t) {
+  pins_[r * 16 + c].store(static_cast<uint8_t>(t));
+  pinsVersion_.fetch_add(1, std::memory_order_release);
+}
+
+juce::String MonzaProcessor::matrixToString() const {
+  juce::String s;
+  static const char codes[4] = {'.', 'w', 'r', 'g'};
+  for (auto& p : pins_) s << codes[p.load() & 3];
+  return s;
+}
+
+void MonzaProcessor::matrixFromString(const juce::String& s) {
+  for (int i = 0; i < 256; ++i) {
+    const juce::juce_wchar ch = i < s.length() ? s[i] : '.';
+    uint8_t t = 0;
+    if (ch == 'w') t = 1;
+    else if (ch == 'r') t = 2;
+    else if (ch == 'g') t = 3;
+    pins_[i].store(t);
+  }
+  pinsVersion_.fetch_add(1);
 }
 
 void MonzaProcessor::getStateInformation(juce::MemoryBlock& dest) {
-  if (auto xml = apvts.copyState().createXml()) copyXmlToBinary(*xml, dest);
+  auto state = apvts.copyState();
+  state.setProperty("matrix", matrixToString(), nullptr);
+  state.setProperty("seed", juce::String(static_cast<juce::int64>(seed_.load())), nullptr);
+  if (auto xml = state.createXml()) copyXmlToBinary(*xml, dest);
 }
 
 void MonzaProcessor::setStateInformation(const void* data, int size) {
-  if (auto xml = getXmlFromBinary(data, size))
-    if (xml->hasTagName(apvts.state.getType())) apvts.replaceState(juce::ValueTree::fromXml(*xml));
+  if (auto xml = getXmlFromBinary(data, size)) {
+    if (!xml->hasTagName(apvts.state.getType())) return;
+    auto tree = juce::ValueTree::fromXml(*xml);
+    matrixFromString(tree.getProperty("matrix", "").toString());
+    seed_.store(static_cast<uint64_t>(tree.getProperty("seed", "1").toString().getLargeIntValue()));
+    apvts.replaceState(tree);
+  }
 }
+
+juce::AudioProcessorEditor* MonzaProcessor::createEditor() { return new MatrixEditor(*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MonzaProcessor(); }

@@ -5,6 +5,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  engine:
+    # Fast job: engine only (no JUCE), tests + factory-target table.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMONZA_BUILD_PLUGIN=OFF
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Factory measurements
+        if: always()
+        run: ./build/engine/monza_medicoes medicoes.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: medicoes
+          path: medicoes.md
+
   build:
     strategy:
       fail-fast: false

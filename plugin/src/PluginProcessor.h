@@ -1,8 +1,14 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+#include <atomic>
+#include <vector>
+
+#include "monza/engine.h"
+
 class MonzaProcessor : public juce::AudioProcessor {
-public:
+ public:
   MonzaProcessor();
   ~MonzaProcessor() override = default;
 
@@ -29,9 +35,28 @@ public:
   void getStateInformation(juce::MemoryBlock&) override;
   void setStateInformation(const void*, int) override;
 
+  // Matrix state (not automatable; saved with the project). Thread-safe.
+  monza::PinType getPin(int r, int c) const;
+  void setPin(int r, int c, monza::PinType t);
+  float meterNeedle() const { return meter_.load(); }
+
   juce::AudioProcessorValueTreeState apvts;
 
-private:
+ private:
   static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+  juce::String matrixToString() const;
+  void matrixFromString(const juce::String& s);
+  monza::EngineParams readParams() const;
+
+  monza::Engine engine_;
+  std::array<std::atomic<uint8_t>, 256> pins_{};
+  std::atomic<uint32_t> pinsVersion_{1};
+  uint32_t appliedVersion_ = 0;
+  std::atomic<uint64_t> seed_{1};
+  std::atomic<float> meter_{0.0f};
+  uint64_t appliedSeed_ = 1;
+  std::vector<float> scratch_;
+  int scratchBlock_ = 0;
+
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MonzaProcessor)
 };
