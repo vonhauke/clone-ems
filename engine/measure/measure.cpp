@@ -347,7 +347,8 @@ std::vector<float> noiseRun(double colour, double seconds) {
 double noiseVpp(double colour) {
   auto y = noiseRun(colour, 2.0);
   std::sort(y.begin(), y.end());
-  return y[static_cast<size_t>(0.997 * (y.size() - 1))] - y[static_cast<size_t>(0.003 * (y.size() - 1))];
+  // +-3 sigma (0.15 % / 99.85 %): what the eye reads as the peaks on a scope.
+  return y[static_cast<size_t>(0.9985 * (y.size() - 1))] - y[static_cast<size_t>(0.0015 * (y.size() - 1))];
 }
 
 double noiseTiltDb(double colour) {
@@ -365,7 +366,8 @@ double osc1RampToOutputVpp() {
   g.p.oscDial[0] = 6.0f;
   g.p.waveLevel[1] = 10.0f;  // Osc 1 ramp at full level, sine at 0
   g.apply();
-  g.e.setPin(2, 0, PinType::White);  // row 3 (Osc 1) -> column A
+  g.e.setPin(2, 0, PinType::White);  // row 3 (Osc 1) -> column A (out 1)
+  g.e.setPin(2, 2, PinType::White);  // and column C (out 2), as in the factory set-up
   g.e.reset();
   std::vector<float> l, r;
   g.run(0.6, l, r);

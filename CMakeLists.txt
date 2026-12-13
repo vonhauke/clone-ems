@@ -10,6 +10,7 @@ include(FetchContent)
 option(MONZA_BUILD_PLUGIN "Build the JUCE plugins" ON)
 option(MONZA_BUILD_TESTS "Build engine tests" ON)
 
+enable_testing()
 add_subdirectory(engine)
 
 if(MONZA_BUILD_PLUGIN)
