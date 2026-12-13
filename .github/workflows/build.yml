@@ -26,7 +26,7 @@ jobs:
       - name: Ad-hoc codesign (macOS)
         if: runner.os == 'macOS'
         run: |
-          for f in $(find build -name "*.vst3" -o -name "*.app" | grep Release); do codesign --force --deep -s - "$f"; done
+          find build -path "*_artefacts/Release/*" \( -name "*.vst3" -o -name "*.app" \) -prune -print0 | while IFS= read -r -d '' f; do codesign --force --deep -s - "$f"; done
       - name: Collect artifacts
         shell: bash
         run: |
