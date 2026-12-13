@@ -13,6 +13,7 @@ namespace monza::measure {
 
 namespace {
 constexpr double kHost = 48000.0;
+constexpr double kOsc1RowOhms = 1640.0;  // sine+ramp branches (3k3 / 2k7 + 300 ohm) in parallel
 
 struct Rig {
   Engine e;
@@ -78,7 +79,7 @@ OutPair outputLevelVpp(double level, double tolerancePct, unsigned seed) {
   g.p.outLevel[0] = g.p.outLevel[1] = static_cast<float>(level);
   g.p.tolerance = static_cast<float>(tolerancePct);
   g.apply();
-  g.e.setTestSource(2, ramp(261.0, 1.5), Engine::kSourceDriveOhms);  // row 3 = Osc 1
+  g.e.setTestSource(2, ramp(261.0, 1.5), kOsc1RowOhms);  // row 3 = Osc 1 (Thevenin of the sine+ramp pair)
   g.e.setPin(2, 0, PinType::White);                                  // -> column A (out 1)
   g.e.setPin(2, 2, PinType::White);                                  // -> column C (out 2)
   g.e.reset();
@@ -362,7 +363,7 @@ double noiseTiltDb(double colour) {
 
 double osc1RampToOutputVpp() {
   Rig g;
-  g.p.outLevel[0] = 5.0f;
+  g.p.outLevel[0] = g.p.outLevel[1] = 5.0f;
   g.p.oscDial[0] = 6.0f;
   g.p.waveLevel[1] = 10.0f;  // Osc 1 ramp at full level, sine at 0
   g.apply();

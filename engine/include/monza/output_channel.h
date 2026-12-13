@@ -16,7 +16,7 @@ namespace monza {
 
 class OutputChannel {
  public:
-  static constexpr double kMaxGain = 8.0;            // calibrated, see levelDb()
+  static constexpr double kMaxGain = 9.6;            // calibrated: Osc 1 ramp (real row, ~1.6 kohm) -> level 5 -> ~1 Vpp
   static constexpr double kFloorDb = -62.0;          // breakthrough at level 0 (PR4 trimmed)
   static constexpr double kCvDbPerVolt = 15.0;       // Handbook: "level 15 dB/V average"
   static constexpr double kToneCornerHz = 1254.0;    // 1 / (2 pi 2k7 47 nF)
