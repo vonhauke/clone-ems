@@ -45,6 +45,29 @@ O que ficou fora do esperado, ou foi suposto sem documento, com o motivo. Atuali
 | Medido antes da troca (±2 V, VCS3 e AKS, eixos X e Y) | −0,25 → 90,6 Hz; 0,25 → 751,9 Hz; 0,5 → 2166 Hz (Osc 1 em 261 Hz) | ≈6,1 oit/unidade (≈1,95 V, perda de ~2 % na matriz). Com X ou Y = 1,0 o pico fica perto de 18 kHz e o Tuner lê um subharmônico (5996 Hz) |
 | Esperado com ±1,5 V | −0,25 → ~119 Hz; 0,25 → ~570 Hz; 0,5 → ~1250 Hz; 1,0 → ~6 kHz (4,6 oit) | **Confirmado na escuta (13/12, VCS3 e AKS, eixos X e Y):** −0,25 → 118,0 Hz; 0,25 → 577,1 Hz; 0,5 → 1276 Hz; 1,0 → 6231 Hz (leitura verdadeira). Bate com 1,5 V menos ~2 % da matriz |
 
+## Etapa 4: filtro e modulador em anel (13/12)
+
+**Fontes lidas:** Civolani & Fontana (DAFx-08, as duas cópias em `docs/fontes/`), o guia do Zambon & Fontana (DAFx-11), o artigo do iVCS3 (Giordani & Petrolati) e os esquemas `13c5a8.pdf` p.17 (filtro, "VCS 3/1553/CCT 5") e p.19 (anel, "CCT 6"), com o texto de ajuste das p.18 e p.20. O `DAFx11_RingMod.pdf` (Parker) trata de anel **de diodos**. O esquema mostra que o anel da EMS é **a transistor** (IC4 TAB101 sobre o par Q34/Q35), então esse artigo não se aplica.
+
+**Conferência do esquema contra o artigo:** a escada da EMS tem 4 capacitores de **0,1 µF** (C33–C36). A Fig. 1 do artigo mostra 10 nF, mas é um desenho redesenhado para o PSpice. O guia do Zambon diz C = 0,1 µF. Isso não muda nada no plugin, porque a corrente I0 é calibrada pelo alvo de fábrica (261 Hz).
+
+| Item | Decisão | Por quê / status |
+|---|---|---|
+| Modelo do filtro | Equações (30) de Civolani & Fontana: escada de diodos com 4 estados e tanh, integrada pela regra trapezoidal com Newton-Raphson (3 a 5 iterações por amostra) | Mesma regra do Zambon & Fontana. Roda a 4× (192 kHz). O 8× não pareceu necessário, mas falta medir o aliasing |
+| Response | Ganho de realimentação `kf = 0,5 + 4,85 × Response/5` | No modelo linearizado, o filtro começa a oscilar em kf = 5,35, então isso dá início exato em Response 5 ("oscila só acima de 5", EMS SM p.16). Em 10, kf ≈ 10, como no artigo ("ganho até ~10"). O JFET Q26 real não foi modelado: com a tolerância, o início varia ±5 % |
+| Calibração | I0 = 33,15 µA no F 5 dá 261 Hz em Response 10; ganho de saída para 1,5 Vpp nessa condição | Alvos de fábrica (p.16). A forma sai com THD ≈ 1,5 % ("razoavelmente senoidal") |
+| Entrada | Divisor R84 8K2 / R85 2K2 (×0,21) até o par diferencial | Do esquema. **Verificação independente:** com esse divisor e a calibração acima, o ganho na banda passante em Response 0 sai ≈ 1,0 sem nenhum ajuste |
+| Saída | Saída = kf·v4 (a saída do amplificador de realimentação do artigo) | Não consegui ler no scan se a EMS tira a saída antes ou depois da realimentação. Com esta escolha o ganho na banda passante fica perto de 1 em qualquer Response. A outra leitura derrubaria os graves em até 35 dB com Response alto |
+| Faixa do botão Frequency | 1,1 oitava por divisão: F 0 ≈ 6–8 Hz, F 10 ≈ 11,6 kHz | **Suposição.** O manual diz "cerca de 10 Hz a 12 kHz" e a tabela diz 5 Hz–10 kHz. A conta pelo esquema (VR3, R75, R76, R77) daria ~1,3 oit/div, mas depende de onde R77 se liga, que não li com certeza |
+| CV | 0,2 V/oit incluindo o pino de 2k7 | SOS e Handbook |
+| "Slew" do CV | Passa-baixa de 8,9 ms (C31 10 µF com ~0,9 kΩ no nó do exponencial), **ligado por padrão**; parâmetro "Filter CV slew (original)" para desligar | **Suposição** sobre o valor: o resistor equivalente depende de R77 |
+| Acoplamento da realimentação | Passa-altas de 2 Hz | Valor do artigo (C7/R7); o da EMS não foi lido |
+| Filtro pós-1974 (5º polo) | **Fora desta etapa** | Opção futura |
+| Modelo do anel | Célula de Gilbert: `G·tanh(sA·a)/sA · tanh(sB·b)/sB` mais vazamento | A entrada A vai ao quad (chaveia mais), a B ao par com resistores de emissor de 1K (quase linear) |
+| Nível do anel | G = 4/V: 1,5 Vpp nas duas entradas dão ~1,75 Vpp em 2f; saída limitada em 6 Vpp | **Suposição.** O manual só diz "pelo menos do tamanho da entrada" e "saída 6 Vpp" |
+| Vazamento do anel | Nominal: 3,5 mVpp de fundamental + 1,5 mVpp de 2º harmônico com 1,5 Vpp (≈ 5 mVpp típico); com tolerância, até 1,9× (< 10 mVpp) | Decisão já registrada (vazamento em volts). A deriva térmica da entrada A não foi modelada |
+| Acoplamento das entradas do anel | Passa-altas de 9,4 Hz (C42/C44 2,5 µF com ~6k8) | **Suposição** sobre a carga |
+
 ## Correção de infraestrutura
 
 Desde a etapa 1 o CI chamava `ctest` sem que os testes estivessem registrados na raiz do projeto, então a etapa "Test" passava **sem rodar nenhum teste**. Os 16 alvos da etapa 2 que você viu em `medicoes.md` vinham da ferramenta de medições, não do Catch2. Corrigido na etapa 3 (`enable_testing` na raiz e `--no-tests=error`); com os testes realmente rodando, todos passam.

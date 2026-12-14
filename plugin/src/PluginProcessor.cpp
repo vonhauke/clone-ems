@@ -57,6 +57,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout
   l.add(knob("osc3_tri_level", "Osc 3 tri/ramp level", 0.0f));
   l.add(knob("noise_colour", "Noise colour", 5.0f));
   l.add(knob("noise_level", "Noise level", 0.0f));
+  l.add(knob("filter_freq", "Filter frequency", 5.0f));
+  l.add(knob("filter_response", "Filter response", 0.0f));
+  l.add(knob("filter_level", "Filter level", 0.0f));
+  l.add(std::make_unique<APB>(juce::ParameterID{"filter_slew", 1}, "Filter CV slew (original)", true));
+  l.add(knob("ring_level", "Ring modulator level", 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"osc3_leak", 1}, "Osc 3 leak into Osc 2 (defect)",
                               Range(0.0f, 1.0f, 0.01f), 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_x", 1}, "Joystick X", Range(-1.0f, 1.0f, 0.001f), 0.0f));
@@ -102,6 +107,11 @@ monza::EngineParams MonzaProcessor::readParams() const {
   p.noiseColour = value(apvts, "noise_colour");
   p.noiseLevel = value(apvts, "noise_level");
   p.osc3Leak = value(apvts, "osc3_leak");
+  p.filterFreq = value(apvts, "filter_freq");
+  p.filterResponse = value(apvts, "filter_response");
+  p.filterLevel = value(apvts, "filter_level");
+  p.filterSlew = value(apvts, "filter_slew") > 0.5f;
+  p.ringLevel = value(apvts, "ring_level");
   p.joyX = value(apvts, "joy_x");
   p.joyY = value(apvts, "joy_y");
   p.joyRangeX = value(apvts, "joy_range_x");

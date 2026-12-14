@@ -24,6 +24,8 @@ void Engine::prepare(double hostRate) {
   meter_.prepare(coreRate_);
   for (auto& o : osc_) o.prepare(coreRate_);
   noise_.prepare(coreRate_, seed_);
+  filter_.prepare(coreRate_);
+  ring_.prepare(coreRate_);
   for (auto& h : fbHp_) h.setCutoff(kFeedbackHz, coreRate_);
   const double ctlRate = hostRate / kControlBlockHost;
   for (int i = 0; i < 2; ++i) {
@@ -36,6 +38,10 @@ void Engine::prepare(double hostRate) {
   for (auto& s : sWaveLevel_) s.setTime(kKnobSmoothSec, ctlRate);
   sNoiseColour_.setTime(kKnobSmoothSec, ctlRate);
   sNoiseLevel_.setTime(kKnobSmoothSec, ctlRate);
+  sFiltFreq_.setTime(kKnobSmoothSec, ctlRate);
+  sFiltResp_.setTime(kKnobSmoothSec, ctlRate);
+  sFiltLevel_.setTime(kKnobSmoothSec, ctlRate);
+  sRingLevel_.setTime(kKnobSmoothSec, ctlRate);
   sJoyX_.setTime(kKnobSmoothSec, ctlRate);
   sJoyY_.setTime(kKnobSmoothSec, ctlRate);
   sRangeX_.setTime(kKnobSmoothSec, ctlRate);
@@ -49,6 +55,8 @@ void Engine::reset() {
   meter_.reset();
   for (auto& o : osc_) o.reset();
   noise_.prepare(coreRate_, seed_);
+  filter_.reset();
+  ring_.reset();
   for (float& w : wave_) w = 0.0f;
   for (auto& h : fbHp_) h.reset();
   upL_.reset(); upR_.reset(); downL_.reset(); downR_.reset();
@@ -74,6 +82,8 @@ void Engine::setParams(const EngineParams& p) {
   for (auto& o : out_) o.setTolerance(tol_);
   for (auto& i : in_) i.setTolerance(tol_);
   for (auto& o : osc_) o.setTolerance(tol_);
+  filter_.setTolerance(tol_);
+  ring_.setTolerance(tol_);
   in_[0].setMic(p.inMic[0]);
   in_[1].setMic(p.inMic[1]);
   meter_.setControlMode(p.meterControl);
@@ -100,6 +110,8 @@ void Engine::updateControls(int nCore) {
     for (int i = 0; i < 3; ++i) { sOscDial_[i].reset(p.oscDial[i]); sOscShape_[i].reset(p.oscShape[i]); }
     for (int k = 0; k < 6; ++k) sWaveLevel_[k].reset(p.waveLevel[k]);
     sNoiseColour_.reset(p.noiseColour); sNoiseLevel_.reset(p.noiseLevel);
+    sFiltFreq_.reset(p.filterFreq); sFiltResp_.reset(p.filterResponse);
+    sFiltLevel_.reset(p.filterLevel); sRingLevel_.reset(p.ringLevel);
     sJoyX_.reset(p.joyX); sJoyY_.reset(p.joyY);
     sRangeX_.reset(p.joyRangeX); sRangeY_.reset(p.joyRangeY);
     smoothersPrimed_ = true;
@@ -119,6 +131,9 @@ void Engine::updateControls(int nCore) {
   noise_.setColour(sNoiseColour_.next(p.noiseColour));
   for (int k = 0; k < 6; ++k) waveWiper_[k] = logTaper(sWaveLevel_[k].next(p.waveLevel[k]) / 10.0);
   waveWiper_[WNoise] = logTaper(sNoiseLevel_.next(p.noiseLevel) / 10.0);
+  filter_.setControls(sFiltFreq_.next(p.filterFreq), sFiltResp_.next(p.filterResponse), p.filterSlew, nCore);
+  waveWiper_[WFilter] = logTaper(sFiltLevel_.next(p.filterLevel) / 10.0);  // VR1 5K log
+  waveWiper_[WRing] = logTaper(sRingLevel_.next(p.ringLevel) / 10.0);      // VR6 5K log
 
   // Pan network: ramp the coefficients across the control block.
   const PanCoefficients target = solvePanNetwork(sPan_[0].next(p.outPan[0]), sPan_[1].next(p.outPan[1]));
@@ -166,6 +181,8 @@ void Engine::updateControls(int nCore) {
       case RowSrc::Osc3Square: single(WO3Square); break;
       case RowSrc::Osc3Tri: single(WO3Tri); break;
       case RowSrc::Noise: single(WNoise); break;
+      case RowSrc::Filter: single(WFilter); break;
+      case RowSrc::Ring: single(WRing); break;
       default: break;
     }
     if (testSrc_[r]) {
@@ -199,6 +216,8 @@ void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
   wave_[WO2Pulse] = o2.a; wave_[WO2Tri] = o2.b;
   wave_[WO3Square] = o3.a; wave_[WO3Tri] = o3.b;
   wave_[WNoise] = noise_.process();
+  wave_[WFilter] = filter_.process(colPrev(ColDst::FilterIn), colPrev(ColDst::FilterCV));
+  wave_[WRing] = ring_.process(colPrev(ColDst::RingA), colPrev(ColDst::RingB));
 
   // 1. Row sources (EMF behind the resistance set in updateControls).
   float src[static_cast<int>(RowSrc::Count)] = {};

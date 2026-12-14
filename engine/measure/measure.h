@@ -63,6 +63,25 @@ double osc1RampToOutputVpp();
 // Octaves of Osc 1 per volt of source EMF through one 2k7 pin (joystick row 15 -> column I).
 double osc1CvOctavesPerVolt();
 
+// --- stage 4: filter/oscillator and ring modulator ---
+struct FilterOsc { double vpp, hz, thd; };
+// Self-oscillation of the filter alone (no input), level full: settled Vpp, frequency, THD.
+FilterOsc filterOscillation(double response, double frequency, double tolerancePct = 0.0, unsigned seed = 1);
+// Smallest Response (0..10) at which the filter keeps oscillating, at a Frequency setting.
+double filterOnsetResponse(double frequency);
+// Output Vpp of the filter with no input and Response below the onset (noise of the output).
+double filterQuietVpp(double response);
+// Gain (output / input amplitude) for a sine of freq Hz and vppIn volts at the input column.
+double filterGain(double frequency, double response, double freq, double vppIn = 0.2);
+// Octaves of the filter per volt of source EMF through one 2k7 pin (joystick row -> column N).
+double filterCvOctavesPerVolt();
+// Ring modulator alone: same sine (261 Hz, vppIn) on both inputs -> output Vpp and the ratio
+// (dB) of the 2f component to the f component.
+struct RingOut { double vpp, twoFoverFdb; };
+RingOut ringEqualInputs(double vppIn = 1.5);
+// Breakthrough Vpp with vppIn (261 Hz) on one input (0 = A, 1 = B) and nothing on the other.
+double ringBreakthroughVpp(int input, double vppIn = 1.5, double tolerancePct = 0.0, unsigned seed = 1);
+
 std::vector<Row> factoryTable();
 
 }  // namespace monza::measure

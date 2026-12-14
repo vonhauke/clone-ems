@@ -39,6 +39,8 @@ constexpr uint64_t kOutFloor = 0x20010;     // + channel
 constexpr uint64_t kInGain = 0x20020;       // + channel
 constexpr uint64_t kOsc = 0x30000;          // + osc*16 + item (see vco.cpp)
 constexpr uint64_t kNoise = 0x31000;        // + item
+constexpr uint64_t kFilter = 0x32000;       // + item (see filter.cpp)
+constexpr uint64_t kRing = 0x33000;         // + item (see ring_mod.cpp)
 }  // namespace tolkey
 
 }  // namespace monza

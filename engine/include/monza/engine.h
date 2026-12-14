@@ -1,16 +1,19 @@
 #pragma once
 // The sound engine: everything between the host's audio and the host's output, in volts.
-// Stage 2 contents: pin matrix, output channels, meter, input amplifiers, joystick.
+// Contents: pin matrix, output channels, meter, input amplifiers, joystick (stage 2),
+// oscillators and noise (stage 3), filter/oscillator and ring modulator (stage 4).
 // Modules not yet modelled present a silent source (0 V behind 300 ohm) on their rows.
 #include <cstdint>
 #include <functional>
 
+#include "monza/filter.h"
 #include "monza/input_amp.h"
 #include "monza/matrix.h"
 #include "monza/noise.h"
 #include "monza/vco.h"
 #include "monza/meter.h"
 #include "monza/output_channel.h"
+#include "monza/ring_mod.h"
 #include "monza/oversampler.h"
 #include "monza/tolerance.h"
 
@@ -31,6 +34,10 @@ struct EngineParams {
   float waveLevel[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
   float noiseColour = 5.0f, noiseLevel = 0.0f;
   float osc3Leak = 0.0f;                    // 0..1: factory defect (C70) leaking Osc 3 into Osc 2
+  // Filter/oscillator: Frequency, Response and Level 0..10; slew = original C31 on the CV.
+  float filterFreq = 5.0f, filterResponse = 0.0f, filterLevel = 0.0f;
+  bool filterSlew = true;
+  float ringLevel = 0.0f;                   // ring modulator output level 0..10
   float joyX = 0.0f, joyY = 0.0f;           // -1..1
   float joyRangeX = 10.0f, joyRangeY = 10.0f;
   bool meterControl = false;
@@ -51,7 +58,7 @@ class Engine {
   static constexpr double kPanelPotOhms = 5000.0;     // wave level pots VR13..VR21, VR26 (5K log)
 
   // Waves that can drive a matrix row.
-  enum Wave { WO1Sine, WO1Ramp, WO2Pulse, WO2Tri, WO3Square, WO3Tri, WNoise, kWaves };
+  enum Wave { WO1Sine, WO1Ramp, WO2Pulse, WO2Tri, WO3Square, WO3Tri, WNoise, WFilter, WRing, kWaves };
 
   Engine();
   void prepare(double hostRate);
@@ -81,6 +88,7 @@ class Engine {
 
   float lastAmp(int ch) const { return amp_[ch]; }
   const Vco& osc(int i) const { return osc_[i]; }
+  const Filter& filter() const { return filter_; }
   float lastWave(int w) const { return wave_[w]; }
   float lastColumn(int c) const { return vcol_[c]; }
   float lastRow(int r) const { return vth_[r]; }
@@ -98,7 +106,10 @@ class Engine {
   OutputChannel out_[2];
   Vco osc_[3] = {Vco(Vco::Kind::Osc1), Vco(Vco::Kind::Osc2), Vco(Vco::Kind::Osc3)};
   Noise noise_;
+  Filter filter_;
+  RingMod ring_;
   Smoother sOscDial_[3], sOscShape_[3], sWaveLevel_[6], sNoiseColour_, sNoiseLevel_;
+  Smoother sFiltFreq_, sFiltResp_, sFiltLevel_, sRingLevel_;
   float wave_[kWaves] = {};
   double waveWiper_[kWaves] = {};
   // Per row: up to two waves feeding it, with their Thevenin coefficients.

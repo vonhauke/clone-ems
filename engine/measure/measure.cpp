@@ -4,7 +4,9 @@
 #include <cmath>
 
 #include "monza/engine.h"
+#include "monza/filter.h"
 #include "monza/input_amp.h"
+#include "monza/ring_mod.h"
 #include "monza/noise.h"
 #include "monza/vco.h"
 #include "monza/util.h"
@@ -390,6 +392,131 @@ double osc1CvOctavesPerVolt() {
   return std::log2(freqAt(0.32f) / freqAt(0.0f)) / 0.32;
 }
 
+// --- stage 4 ---
+namespace {
+struct FilterRig {
+  Filter f;
+  FilterRig(double frequency, double response, double tolPct = 0.0, unsigned seed = 1) {
+    Tolerance t;
+    t.setSeed(seed);
+    t.setAmount(static_cast<float>(tolPct / 100.0));
+    f.setTolerance(t);
+    f.prepare(kCore);
+    f.setControls(static_cast<float>(frequency), static_cast<float>(response), true, 0);
+  }
+  // Runs n samples; a short kick on the input for the first 2 ms.
+  std::vector<float> run(double seconds, double kickVolts = 0.5) {
+    std::vector<float> y(static_cast<size_t>(seconds * kCore));
+    const size_t kick = static_cast<size_t>(0.002 * kCore);
+    for (size_t i = 0; i < y.size(); ++i) y[i] = f.process(i < kick ? static_cast<float>(kickVolts) : 0.0f, 0.0f);
+    return y;
+  }
+};
+
+double zeroCrossHz(const std::vector<float>& y, size_t from, double fs) {
+  double mean = 0.0;
+  for (size_t i = from; i < y.size(); ++i) mean += y[i];
+  mean /= std::max<size_t>(1, y.size() - from);
+  double first = -1.0, last = -1.0;
+  int count = 0;
+  for (size_t i = from + 1; i < y.size(); ++i) {
+    const double a = y[i - 1] - mean, b = y[i] - mean;
+    if (a < 0.0 && b >= 0.0) {
+      const double t = static_cast<double>(i - 1) + (-a) / (b - a);
+      if (first < 0.0) first = t; else ++count;
+      last = t;
+    }
+  }
+  return count > 0 ? count * fs / (last - first) : 0.0;
+}
+}  // namespace
+
+FilterOsc filterOscillation(double response, double frequency, double tolPct, unsigned seed) {
+  FilterRig g(frequency, response, tolPct, seed);
+  const double f0 = Filter::dialToHz(frequency);
+  const double seconds = std::max(0.6, 160.0 / f0);
+  const auto y = g.run(seconds);
+  const size_t from = static_cast<size_t>(y.size() * 0.75);
+  FilterOsc o{};
+  o.vpp = vpp(y, from);
+  o.hz = zeroCrossHz(y, from, kCore);
+  o.thd = o.hz > 0.0 ? thd(y, from, o.hz, kCore, 6) : 1.0;
+  return o;
+}
+
+double filterOnsetResponse(double frequency) {
+  const double f0 = Filter::dialToHz(frequency);
+  auto oscillates = [&](double r) {
+    FilterRig g(frequency, r);
+    const auto y = g.run(std::max(0.5, 300.0 / f0));
+    return vpp(y, static_cast<size_t>(y.size() * 0.9)) > 0.02;
+  };
+  double lo = 3.0, hi = 7.0;
+  for (int i = 0; i < 9; ++i) {
+    const double m = 0.5 * (lo + hi);
+    if (oscillates(m)) hi = m; else lo = m;
+  }
+  return 0.5 * (lo + hi);
+}
+
+double filterQuietVpp(double response) {
+  FilterRig g(5.0, response);
+  const auto y = g.run(1.0, 0.0);
+  return vpp(y, y.size() / 2);
+}
+
+double filterGain(double frequency, double response, double freq, double vppIn) {
+  FilterRig g(frequency, response);
+  const double seconds = std::max(0.5, 40.0 / freq);
+  std::vector<float> y(static_cast<size_t>(seconds * kCore));
+  for (size_t i = 0; i < y.size(); ++i)
+    y[i] = g.f.process(static_cast<float>(0.5 * vppIn * std::sin(2.0 * kPi * freq * i / kCore)), 0.0f);
+  return goertzelAmp(y, y.size() / 2, freq, kCore) / (0.5 * vppIn);
+}
+
+double filterCvOctavesPerVolt() {
+  auto hzAt = [](float emf) {
+    Rig g;
+    g.p.joyX = emf / 1.5f;
+    g.p.joyRangeX = 10.0f;
+    g.apply();
+    g.e.setPin(14, 13, PinType::White);  // row 15 (stick X) -> column N (filter frequency)
+    g.e.reset();
+    std::vector<float> l, r;
+    g.run(0.15, l, r);  // C31 slew settles in ~9 ms
+    return g.e.filter().lastFrequency();
+  };
+  return std::log2(hzAt(0.2f) / hzAt(0.0f)) / 0.2;
+}
+
+RingOut ringEqualInputs(double vppIn) {
+  RingMod m;
+  m.prepare(kCore);
+  std::vector<float> y(static_cast<size_t>(0.5 * kCore));
+  for (size_t i = 0; i < y.size(); ++i) {
+    const float s = static_cast<float>(0.5 * vppIn * std::sin(2.0 * kPi * 261.0 * i / kCore));
+    y[i] = m.process(s, s);
+  }
+  const size_t from = y.size() / 2;
+  const double a2 = goertzelAmp(y, from, 522.0, kCore), a1 = goertzelAmp(y, from, 261.0, kCore);
+  return {vpp(y, from), 20.0 * std::log10(std::max(a2, 1e-12) / std::max(a1, 1e-12))};
+}
+
+double ringBreakthroughVpp(int input, double vppIn, double tolPct, unsigned seed) {
+  RingMod m;
+  Tolerance t;
+  t.setSeed(seed);
+  t.setAmount(static_cast<float>(tolPct / 100.0));
+  m.setTolerance(t);
+  m.prepare(kCore);
+  std::vector<float> y(static_cast<size_t>(0.5 * kCore));
+  for (size_t i = 0; i < y.size(); ++i) {
+    const float s = static_cast<float>(0.5 * vppIn * std::sin(2.0 * kPi * 261.0 * i / kCore));
+    y[i] = input == 0 ? m.process(s, 0.0f) : m.process(0.0f, s);
+  }
+  return vpp(y, y.size() / 2);
+}
+
 std::vector<Row> factoryTable() {
   std::vector<Row> t;
   const char* sm = "EMS SM.pdf, Output Channels";
@@ -449,6 +576,30 @@ std::vector<Row> factoryTable() {
   t.push_back({"Ruído", "Colour 10: inclinação agudo − grave", "agudo (azul)", "13c5a8.pdf p.29", noiseTiltDb(10.0), "dB", 10.0, 60.0});
   t.push_back({"Matriz × Osc", "Rampa do Osc 1 em nível máximo → saída 1 (nível 5)", "~1 Vpp", "EMS SM.pdf, Output Channels", osc1RampToOutputVpp(), "Vpp", 0.8, 1.2});
   t.push_back({"Matriz × Osc", "Sensibilidade do Osc 1 por um pino de 2k7", "0,32 V/oit → 3,1 oit/V", "UserManual p.5", osc1CvOctavesPerVolt(), "oit/V", 2.9, 3.2});
+
+  // Stage 4: filter/oscillator and ring modulator.
+  const char* sf = "EMS SM.pdf p.16 (Filter/Oscillator)";
+  const auto o5 = filterOscillation(10.0, 5.0);
+  t.push_back({"Filtro", "Response 10, F 5, nível máximo: oscilação", "≈ 1,5 Vpp", sf, o5.vpp, "Vpp", 1.3, 1.7});
+  t.push_back({"Filtro", "Response 10, F 5: frequência", "261 Hz (PR6)", sf, o5.hz, "Hz", 255.0, 267.0});
+  t.push_back({"Filtro", "Response 10, F 5: forma (THD)", "razoavelmente senoidal", sf, o5.thd * 100.0, "%", 0.0, 5.0});
+  for (double fr : {3.0, 5.0, 8.0})
+    t.push_back({"Filtro", "Início da oscilação (Response), F " + std::to_string(static_cast<int>(fr)), "só acima de 5", sf,
+                 filterOnsetResponse(fr), "", 4.8, 5.4});
+  t.push_back({"Filtro", "Faixa: F 0, Response 10", "~10 Hz (tabela: 5 Hz)", sf, filterOscillation(10.0, 0.0).hz, "Hz", 4.0, 12.0});
+  t.push_back({"Filtro", "Faixa: F 10, Response 10", "~12 kHz (tabela: 10 kHz)", sf, filterOscillation(10.0, 10.0).hz, "Hz", 9000.0, 13000.0});
+  t.push_back({"Filtro", "Ruído na saída com Response abaixo da oscilação (4)", "< 5 mVpp", sf, filterQuietVpp(4.0) * 1000.0, "mVpp", 0.0, 5.0});
+  t.push_back({"Filtro", "Sensibilidade por um pino de 2k7", "0,2 V/oit → 4,9 oit/V", "SOS; Handbook", filterCvOctavesPerVolt(), "oit/V", 4.7, 5.1});
+  const char* sr = "EMS SM.pdf p.18 (Ring Modulator)";
+  const auto rm = ringEqualInputs(1.5);
+  t.push_back({"Anel", "Mesmo seno de 1,5 Vpp nas duas entradas: saída", "≥ a entrada (1,5 Vpp)", sr, rm.vpp, "Vpp", 1.5, 6.0});
+  t.push_back({"Anel", "Mesmo seno nas duas entradas: 2f acima de f", "dobro da frequência", sr, rm.twoFoverFdb, "dB", 30.0, 400.0});
+  t.push_back({"Anel", "Vazamento, 1,5 Vpp só na entrada A", "≤ 10 mVpp (típico 5)", sr, ringBreakthroughVpp(0) * 1000.0, "mVpp", 2.0, 10.0});
+  t.push_back({"Anel", "Vazamento, 1,5 Vpp só na entrada B", "≤ 10 mVpp (típico 5)", sr, ringBreakthroughVpp(1) * 1000.0, "mVpp", 2.0, 10.0});
+  double worstLeak = 0.0;
+  for (unsigned s = 1; s <= 20; ++s)
+    for (int in = 0; in < 2; ++in) worstLeak = std::max(worstLeak, ringBreakthroughVpp(in, 1.5, 100.0, s));
+  t.push_back({"Anel", "Vazamento: pior de 20 unidades (tolerância 100 %)", "≤ 10 mVpp", sr, worstLeak * 1000.0, "mVpp", 0.0, 10.0});
   return t;
 }
 
