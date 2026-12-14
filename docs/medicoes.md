@@ -16,7 +16,7 @@ Gerado por `tools/medicoes` (motor 0.1.0). Não editar à mão: o CI regenera es
 | Saídas | CV de nível (+1 V no joystick, nível 3) | 15 dB/V (média) | Handbook p.15 | 14.7 dB | sim |
 | Entradas | Linha: 2 Vpp na entrada | 4 Vpp | prompt, parte 3 (ganho ×2,13 do esquema) | 4.26 Vpp | sim |
 | Entradas | Microfone: 5 mVpp na entrada | ganho ≈ 213 (esquema) | 13c5a8.pdf p.21 | 1.06 Vpp | sim |
-| Joystick | Deflexão total, Range 10 | 1,5 V (manual de serviço e Handbook) | 13c5a8.pdf p.7 | 1,5 V | sim |
+| Joystick | Deflexão total, Range 10 | 1,5 V (manual de serviço e Handbook) | 13c5a8.pdf p.7 | 1.5 V | sim |
 | Medidor | Modo controle, +1 V na fonte | fundo de escala (+1) | Handbook p.15 | 1  | sim |
 | Medidor | Modo controle, -0,5 V na fonte | -0,5 (zero no centro) | Handbook p.15 | -0.5  | sim |
 | Medidor | Modo sinal, seno de 4 Vpp | fundo de escala (1) | Handbook p.15 | 1  | sim |
@@ -46,17 +46,20 @@ Gerado por `tools/medicoes` (motor 0.1.0). Não editar à mão: o CI regenera es
 | Ruído | Colour 10: inclinação agudo − grave | agudo (azul) | 13c5a8.pdf p.29 | 13.4 dB | sim |
 | Matriz × Osc | Rampa do Osc 1 em nível máximo → saída 1 (nível 5) | ~1 Vpp | EMS SM.pdf, Output Channels | 0.997 Vpp | sim |
 | Matriz × Osc | Sensibilidade do Osc 1 por um pino de 2k7 | 0,32 V/oit → 3,1 oit/V | UserManual p.5 | 3.05 oit/V | sim |
+| Filtro | Response 10, F 5, nível máximo: oscilação | ≈ 1,5 Vpp | EMS SM.pdf p.16 (Filter/Oscillator) | 1.5 Vpp | sim |
+| Filtro | Response 10, F 5: frequência | 261 Hz (PR6) | EMS SM.pdf p.16 (Filter/Oscillator) | 261 Hz | sim |
+| Filtro | Response 10, F 5: forma (THD) | razoavelmente senoidal | EMS SM.pdf p.16 (Filter/Oscillator) | 1.68 % | sim |
+| Filtro | Início da oscilação (Response), F 3 | só acima de 5 | EMS SM.pdf p.16 (Filter/Oscillator) | 5.29  | sim |
+| Filtro | Início da oscilação (Response), F 5 | só acima de 5 | EMS SM.pdf p.16 (Filter/Oscillator) | 5.04  | sim |
+| Filtro | Início da oscilação (Response), F 8 | só acima de 5 | EMS SM.pdf p.16 (Filter/Oscillator) | 5  | sim |
+| Filtro | Faixa: F 0, Response 10 | ~10 Hz (tabela: 5 Hz) | EMS SM.pdf p.16 (Filter/Oscillator) | 7.31 Hz | sim |
+| Filtro | Faixa: F 10, Response 10 | ~12 kHz (tabela: 10 kHz) | EMS SM.pdf p.16 (Filter/Oscillator) | 1.16e+04 Hz | sim |
+| Filtro | Ruído na saída com Response abaixo da oscilação (4) | < 5 mVpp | EMS SM.pdf p.16 (Filter/Oscillator) | 0.00378 mVpp | sim |
+| Filtro | Sensibilidade por um pino de 2k7 | 0,2 V/oit → 4,9 oit/V | SOS; Handbook | 4.88 oit/V | sim |
+| Anel | Mesmo seno de 1,5 Vpp nas duas entradas: saída | ≥ a entrada (1,5 Vpp) | EMS SM.pdf p.18 (Ring Modulator) | 1.79 Vpp | sim |
+| Anel | Mesmo seno nas duas entradas: 2f acima de f | dobro da frequência | EMS SM.pdf p.18 (Ring Modulator) | 50.3 dB | sim |
+| Anel | Vazamento, 1,5 Vpp só na entrada A | ≤ 10 mVpp (típico 5) | EMS SM.pdf p.18 (Ring Modulator) | 3.79 mVpp | sim |
+| Anel | Vazamento, 1,5 Vpp só na entrada B | ≤ 10 mVpp (típico 5) | EMS SM.pdf p.18 (Ring Modulator) | 3.79 mVpp | sim |
+| Anel | Vazamento: pior de 20 unidades (tolerância 100 %) | ≤ 10 mVpp | EMS SM.pdf p.18 (Ring Modulator) | 6.88 mVpp | sim |
 
-42 de 42 dentro do alvo.
-
-## Como ler esta tabela
-
-- **Calibrado × previsto.** Alguns alvos foram usados para *ajustar* o modelo, como a fábrica ajustava os trimpots, e passam por construção. Servem de trava contra regressões. São a lei de nível do canal de saída (nível 5 → 1 Vpp com a rampa do Osc 1 pelo caminho real, vazamento no nível 0), as amplitudes das ondas (valores de fábrica) e a lei do dial (261 Hz no dial 6, 63 Hz no Osc 3 no dial 8, 1,5 oitava por divisão). Os outros saem do circuito sem ajuste: carga da matriz, ganho das entradas, filtro de tom, rede de pan, máximo antes de ceifar e a sensibilidade de 0,32 V/oit pelo pino de 2k7.
-- **Frequências.** Medidas na forma de onda (cruzamentos por zero) no motor interno, antes do filtro de decimação. Dial 0 do Osc 3 é calculado da lei do dial (período de 65 s), sem simular 65 s.
-- **Rastreio Osc 1 × Osc 2.** 20 unidades sorteadas com tolerância de componentes em 100 %. O Osc 2 é reafinado no vernier a 261 Hz, como no procedimento de fábrica, e então se mede a diferença até ~2 kHz.
-- **Ruído.** Vpp lido como ±3σ (o que o olho vê no osciloscópio). A largura de banda em que os 3 Vpp são lidos é suposta em 100 kHz.
-- **Montagem do teste de saída** (como no `EMS SM.pdf`): rampa do Osc 1 em nível máximo com um pino para a coluna A e outro para a C.
-
-## CPU
-
-Ainda não medido no Mac. Ver `docs/pendencias.md`.
+57 de 57 dentro do alvo.

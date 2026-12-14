@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-13, ao fim da etapa 3 (escuta aprovada pelo Pedro). Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-13, com a etapa 4 pronta no CI (falta a escuta). Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -39,7 +39,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 1 | Esqueleto JUCE + CMake + CI Windows e macOS | **Pronta**, confirmada no Live |
 | 2 | Matriz, canais de saída, medidor, entradas, joystick | **Pronta**, confirmada por escuta |
 | 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
-| 4 | Filtro e modulador em anel (**Opus**) | Próxima. Ler antes os artigos em `docs/fontes/` |
+| 4 | Filtro e modulador em anel (**Opus**) | **Pronta no CI** (57/57 alvos). Falta a escuta |
 | 5 | Envelope (trapézio) e reverb de mola | |
 | 6 | Entradas externas (sidechain), CV, MIDI | |
 | 7 | KS: teclado de 30 notas e sequenciador | |
@@ -64,7 +64,7 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - `EMS SM.pdf`: procedimento de teste e calibração de fábrica (fonte dos valores-alvo).
 - `EMS-VCS3-schema.pdf`, `ems-synthi-aks-circuit-diagrams-and-service-manual.pdf`: esquemas.
 - Manuais de uso e Handbook, notas de clones, fotos.
-- **Artigos para a etapa 4** (ainda **não lidos**): `A NONLINEAR DIGITAL MODEL OF THE EMS VCS3 VOLTAGE CONTROLLED FILTER 1.pdf` e `... 2.pdf`, `DAFx11_RingMod.pdf`, `TASLP.2021.3084337.pdf`, `Efficient Architecture and Implementation.pdf`, `A Wave Digital Newton-Raphson Method ... .pdf`, `isbn9789526050164.pdf`, `isbn9789526053684.pdf`, `Csound Synthesis Approach for the iVCS3 iOS App.pdf`, `iVCS3 Paper_DEF_01.pdf`, `guia_tecnico_ems_vcs3.pdf`.
+- **Artigos da etapa 4** (lidos: os dois de Civolani & Fontana, o guia do Zambon, o do iVCS3; o `DAFx11_RingMod.pdf` é de anel de diodos e não se aplica): `A NONLINEAR DIGITAL MODEL OF THE EMS VCS3 VOLTAGE CONTROLLED FILTER 1.pdf` e `... 2.pdf`, `DAFx11_RingMod.pdf`, `TASLP.2021.3084337.pdf`, `Efficient Architecture and Implementation.pdf`, `A Wave Digital Newton-Raphson Method ... .pdf`, `isbn9789526050164.pdf`, `isbn9789526053684.pdf`, `Csound Synthesis Approach for the iVCS3 iOS App.pdf`, `iVCS3 Paper_DEF_01.pdf`, `guia_tecnico_ems_vcs3.pdf`.
 
 ## 7. Como o motor funciona (resumo)
 - **Taxa:** núcleo a 4× o host (192 kHz com host a 48 kHz). `Oversampler4` com FIR polifásico. Controles atualizados a cada 32 amostras, knobs suavizados em 10 ms.
@@ -74,18 +74,17 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Canal de saída:** seguidor → acoplamento AC → filtro de tom de um knob → lei de nível calibrada (tabela) → saturação suave ±7 V. Pan por rede passiva de 1 kΩ.
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
-## 8. Estado atual (fim da etapa 3)
-- Último CI: verde nos três jobs. **42 de 42** alvos de fábrica passam (`docs/medicoes.md`).
-- Foi corrigido um defeito de infraestrutura: o `ctest` rodava sem testes registrados desde a etapa 1 (a etapa ficava verde sem rodar nada). Agora o CI falha se não achar testes (`--no-tests=error`).
-- **Falta a escuta da etapa 3.** Roteiro que o Pedro deve seguir no Live:
-  - Pino linha 3 (Osc 1) × coluna A e × coluna C, Osc 1 ramp level 10, Output 1/2 level em 5. Frequency 6 = Dó médio (261 Hz); 8 ≈ 2 kHz.
-  - Seno versus rampa; Shape em 5 dá seno quase puro.
-  - Linha 4 (Osc 2): pulso e triângulo/rampa; Shape muda a largura.
-  - Osc 1 e Osc 2 no mesmo dial: uníssono, sem batimento.
-  - Stick X (linha 15) × coluna I: joystick muda a afinação do Osc 1.
-  - Osc 3 triângulo (linha 6) × coluna I, nível baixo: vibrato lento.
-  - Ruído (linha 7) × A e C, mexendo em Noise colour (grave → branco → agudo).
-  - Anotar: estalos, aliasing, CPU do Live.
+## 8. Estado atual (etapa 4 pronta no CI, falta a escuta)
+- Último CI (commit `dc020f4`): verde nos três jobs. **57 de 57** alvos de fábrica passam (`docs/medicoes.md`), 17 deles do filtro e do anel.
+- Filtro: modelo de Civolani & Fontana, calibrado pelos alvos de fábrica. Anel: célula de Gilbert com vazamento em volts. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 4".
+- Parâmetros novos: Filter frequency, Filter response, Filter level, Filter CV slew (original), Ring modulator level.
+- **Falta a escuta da etapa 4.** Base: tudo em 0 e sem pinos, menos Output 1 level e Output 2 level em 5.
+  1. **Filtro oscilando:** linha 10 (Filter) × colunas A e C. Filter response 10, Filter level 10, Filter frequency 5. Tuner: Dó, 261 Hz; Spectrum: um pico, quase seno. Girar Frequency de 0 a 10: de ~7 Hz até ~11,6 kHz.
+  2. **Limiar:** baixar Filter response de 10 até a oscilação sumir. Deve sumir perto de 5.
+  3. **Filtrando:** Osc 1 ramp level 10, Osc 1 frequency 5. Linha 3 (Osc 1) × coluna H (Filt in), linha 10 × A e C, Filter level 10, Response 0. Girar Filter frequency: o brilho fecha. Response entre 4 e 5: pico ressonante.
+  4. **Slew:** linha 6 (Osc 3 tri) × coluna N (Filt f), Osc 3 tri level 3, Osc 3 frequency 8. Comparar Filter CV slew ligado e desligado.
+  5. **Anel:** Osc 1 sine level 10 e Osc 2 tri/ramp level 10, as duas frequências em 6. Linha 3 × coluna E (Ring A), linha 4 × coluna F (Ring B), linha 13 (Ring) × A e C, Ring modulator level 10. Tuner: Dó uma oitava acima (522 Hz). Mexer em Osc 2 frequency: sons metálicos. Tirar o pino da coluna F: quase silêncio.
+  6. Anotar: estalos, aliasing, CPU do Live.
 
 ## 9. Suposições abertas (lista completa em `docs/pendencias.md`)
 - Nível DC das ondas do Osc 2/3 não documentado (modelado centrado).
@@ -114,12 +113,14 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
-1. Pedro ouve a etapa 3 e responde. Corrigir o que ele apontar.
-2. Pedro troca para o Opus (`/model opus`) e pede a etapa 4.
-3. Etapa 4: ler os artigos de `docs/fontes/`, conferir de novo o esquema do filtro e do anel em `13c5a8.pdf`, e só então implementar. Alvos: o filtro auto-oscila só com Response acima de 5, ≈ 1,5 Vpp quase senoidal, Frequency 5 = 261 Hz, faixa de ~10 Hz a 12 kHz; o anel com entradas iguais dá o dobro da frequência, e a rejeição fica em ≈ 60 dB.
+1. Pedro ouve a etapa 4 (roteiro na seção 8) e responde. Corrigir o que ele apontar.
+2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
+3. Etapa 5 (envelope e reverb de mola): o envelope é Opus? O plano diz Opus só para filtro, anel e matriz; envelope e mola podem ser Sonnet.
+
 
 ## 12. Dicas técnicas do ambiente
 - O CI leva alguns minutos. Acompanhar com `gh run list` / `gh run view`.
 - O runner `macos-14` não funciona neste repositório privado; usar `macos-latest`.
 - A assinatura no CI usa `find -print0` porque os nomes têm espaço ("Monza VCS3").
 - Os testes de medição ficam em `engine/measure/` e a tabela é regenerada pelo `monza_medicoes`.
+- Não há compilador C++ no Windows. Para protótipos numéricos há Python 3.13 com numpy e scipy (rodar com `python -I`). O REPL em JavaScript para scripts com mais de 30 s.
