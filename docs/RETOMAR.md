@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-13, com a etapa 4 pronta no CI (falta a escuta). Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-13 (fim do dia), com a etapa 4 pronta no CI (falta a escuta). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -8,6 +8,11 @@ Atualizado em 2026-12-13, com a etapa 4 pronta no CI (falta a escuta). Se a conv
 - Conversar em **português**. Código, nomes de arquivos e comentários podem ser em inglês.
 - Desenvolve no Windows. Testa no MacBook Pro M4 Max com Ableton Live. **Não quer instalar compilador**: a compilação é feita no GitHub Actions.
 - Repositório privado: https://github.com/vonhauke/clone-ems (branch `main`).
+- **Ao pedir um teste, dar a configuração completa**: o valor de cada controle (inclusive os que ficam em 0) e cada pino (linha × coluna, cor). Ele se perde com listas parciais. Dizer também o que deve aparecer no Tuner e no Spectrum do Live, que são as ferramentas de conferência dele.
+- Ele põe os prints em `docs/testes/` e move os já vistos para `docs/testes/old/`. **Abrir todas as imagens da pasta**, sem pular nenhuma. No máximo 8 por chamada do REPL.
+- Armadilhas de leitura no Live: o Tuner erra notas acima de ~15 kHz e mostra um subharmônico (ex.: 18 kHz aparece como 5996 Hz). O traço "Max" do Spectrum guarda picos antigos.
+- Ele baixa os artefatos para `/Users/Pedro/Downloads/monza-macos-arm64`. Nos comandos de Terminal, escrever o caminho real, sem `<...>`, porque ele copia literalmente.
+- O build só acontece no CI, então cada passo termina em commit e push. Mudanças de valor que contradizem uma decisão registrada exigem a aprovação dele antes.
 
 ## 2. O projeto
 Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) e o EMS Synthi AKS (com teclado e sequenciador KS). Os dois usam o mesmo motor de som, que modela o circuito. Formatos: VST3 e Standalone. Sistemas: Windows e macOS Apple Silicon. Tecnologia: C++17, JUCE 8.0.4, CMake.
@@ -49,9 +54,9 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 ## 5. Mapa do repositório
 - `CMakeLists.txt`: raiz. Opções `MONZA_BUILD_PLUGIN` e `MONZA_BUILD_TESTS`. `enable_testing()` fica aqui.
 - `engine/`: motor sem JUCE.
-  - `include/monza/` (cabeçalhos) e `src/`: `matrix`, `vco`, `noise`, `output_channel`, `input_amp`, `meter`, `oversampler`, `engine`, `version`.
+  - `include/monza/` (cabeçalhos) e `src/`: `matrix`, `vco`, `noise`, `filter`, `ring_mod`, `output_channel`, `input_amp`, `meter`, `oversampler`, `engine`, `version`. Chaves de tolerância em `tolerance.h` (`tolkey`).
   - `measure/`: funções de medição (Vpp, frequência, THD, ruído...) e `factoryTable()`.
-  - `tests/`: Catch2 (smoke, matrix, factory, oscillators).
+  - `tests/`: Catch2 (smoke, matrix, factory, oscillators, filter_ring). `test_factory` falha se qualquer linha da `factoryTable()` sair da janela.
 - `tools/medicoes/main.cpp`: gera a tabela de `docs/medicoes.md`.
 - `plugin/`: JUCE. `PluginProcessor` (parâmetros e estado), `MatrixEditor` (**editor provisório**: grade de pinos clicável + sliders; o painel final é a etapa 8). Os dois plugins saem dos mesmos fontes (`MONZA_PANEL_VCS3` / `MONZA_PANEL_AKS`).
 - `.github/workflows/build.yml`: três jobs (`engine` no ubuntu, `build` no windows-latest e no macos-latest).
@@ -72,6 +77,11 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Osciladores (`Vco`):** acumulador de fase com `f = f_ref · 2^(1,5·slope·(dial−dialRef) + trim + CV·sens)`. Osc 1/2: dial 6 = 261 Hz, 0,32 V/oitava. Osc 3: dial 8 = 63 Hz, 0,26 V/oitava. PolyBLEP e PolyBLAMP contra aliasing.
 - **Ruído:** gaussiano (soma de 12 uniformes), 3 Vpp (±3σ) sobre largura de banda suposta de 100 kHz. Colour é um filtro complementar passa-baixas/passa-altas em 1254 Hz.
 - **Canal de saída:** seguidor → acoplamento AC → filtro de tom de um knob → lei de nível calibrada (tabela) → saturação suave ±7 V. Pan por rede passiva de 1 kΩ.
+- **Joystick:** ±1,5 V vezes o Range (pot linear). Pelo pino de 2k7 perde ~2 %. Medido no Mac: X ou Y em 0,25 → 577 Hz, 0,5 → 1276 Hz, 1,0 → 6231 Hz, com o Osc 1 em 261 Hz.
+- **Filtro (`Filter`):** escada de diodos de Civolani & Fontana (DAFx-08, eq. 30), 4 estados com tanh, regra trapezoidal + Newton-Raphson (3 a 5 iterações). `kf = 0,5 + 4,85·Response/5` (oscila acima de 5). I0 = 33,15 µA·2^(1,1·(F−5) + CV/(0,2 V·0,787)). Saída = 6,446·kf·v4. Entrada ×0,2115 (R84/R85). Slew do CV de 8,9 ms (C31), ligado por padrão. Ruído interno de 1 µV para a oscilação começar sozinha. As constantes vieram de um protótipo em Python que não está no Git; se precisar, refazer a partir de `filter.cpp`.
+- **Anel (`RingMod`):** `4·tanh(0,73·a)/0,73 · tanh(0,35·b)/0,35`, mais vazamento de fundamental e 2º harmônico, limite de 3 V de pico, passa-altas de 9,4 Hz nas entradas e de 2 Hz na saída.
+- **Ligações no motor:** filtro e anel leem as colunas da amostra anterior (H, N; E, F) e viram "ondas" `WFilter` e `WRing` com pots de nível log de 5K, como os osciladores.
+- **Matriz, layout Synthi/Mk2 (padrão).** Linhas: 1 Out 1, 2 Out 2, 3 Osc 1, 4 Osc 2, 5 Osc 3 quadrada, 6 Osc 3 triângulo, 7 Ruído, 8 In 1, 9 In 2, 10 Filtro, 11 Trapézio, 12 Sinal do envelope, 13 Anel, 14 Reverb, 15 Stick X, 16 Stick Y. Colunas: A Out 1, B Medidor, C Out 2, D Entrada do envelope, E Anel A, F Anel B, G Entrada do reverb, H Entrada do filtro, I Osc 1 f, J Osc 2 f, K Osc 3 f, L Decay, M Mix do reverb, N Filtro f, O Nível Out 1, P Nível Out 2. Envelope e reverb ainda são fontes mudas.
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
 ## 8. Estado atual (etapa 4 pronta no CI, falta a escuta)
@@ -103,7 +113,7 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 ```bash
 cd /Library/Audio/Plug-Ins/VST3
 sudo rm -rf "Monza AKS.vst3" "Monza VCS3.vst3"
-sudo cp -R ~/Downloads/"<pasta descompactada>"/*.vst3 .
+sudo cp -R /Users/Pedro/Downloads/monza-macos-arm64/*.vst3 .
 sudo xattr -dr com.apple.quarantine "Monza AKS.vst3" "Monza VCS3.vst3"
 sudo codesign --force --deep -s - "Monza AKS.vst3"
 sudo codesign --force --deep -s - "Monza VCS3.vst3"
@@ -115,7 +125,8 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 ## 11. Próximos passos
 1. Pedro ouve a etapa 4 (roteiro na seção 8) e responde. Corrigir o que ele apontar.
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
-3. Etapa 5 (envelope e reverb de mola): o envelope é Opus? O plano diz Opus só para filtro, anel e matriz; envelope e mola podem ser Sonnet.
+3. Etapa 5 (envelope e reverb de mola). Modelo: pela regra 4, Sonnet basta. Seguir `docs/plano.md` (envelope com Q48 como resistor controlado e re-disparo a partir da tensão atual; mola com allpass dispersivo e atraso de 59 ms, como o iVCS3).
+4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU.
 
 
 ## 12. Dicas técnicas do ambiente
