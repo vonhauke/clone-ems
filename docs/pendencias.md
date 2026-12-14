@@ -37,6 +37,14 @@ O que ficou fora do esperado, ou foi suposto sem documento, com o motivo. Atuali
 | Tolerância dos osciladores | Rastreio Osc 1 × 2: ±0,03 % na sensibilidade; Osc 3: ±3 %; amplitudes ±5 % | Escolhidos para passar na especificação de 3 batimentos/s. O Osc 3 (2N5172 comuns, sem par casado) deve ter mais deriva, mas o valor é suposição |
 | CPU | Não medida | Entra quando houver filtro e reverb (etapas 4–5) |
 
+## Joystick: tensão de deflexão (decidido em 13/12)
+
+| Item | O que fiz | Por quê / o que falta |
+|---|---|---|
+| Deflexão | Mudei de ±2 V para **±1,5 V** | A tabela de especificações do manual de serviço (`13c5a8.pdf` p.7, "Joystick: Voltage Output 2 x ±1.5V dc") confirma o Handbook. O ±2 V vinha da SOS e dos manuais do VCS3/Synthi. O PDF não traz esquema do joystick, só essa tabela |
+| Medido antes da troca (±2 V, VCS3 e AKS, eixos X e Y) | −0,25 → 90,6 Hz; 0,25 → 751,9 Hz; 0,5 → 2166 Hz (Osc 1 em 261 Hz) | ≈6,1 oit/unidade (≈1,95 V, perda de ~2 % na matriz). Com X ou Y = 1,0 o pico fica perto de 18 kHz e o Tuner lê um subharmônico (5996 Hz) |
+| Esperado com ±1,5 V | −0,25 → ~119 Hz; 0,25 → ~570 Hz; 0,5 → ~1250 Hz; 1,0 → ~6 kHz (4,6 oit) | A confirmar na escuta |
+
 ## Correção de infraestrutura
 
 Desde a etapa 1 o CI chamava `ctest` sem que os testes estivessem registrados na raiz do projeto, então a etapa "Test" passava **sem rodar nenhum teste**. Os 16 alvos da etapa 2 que você viu em `medicoes.md` vinham da ferramenta de medições, não do Catch2. Corrigido na etapa 3 (`enable_testing` na raiz e `--no-tests=error`); com os testes realmente rodando, todos passam.

@@ -16,7 +16,7 @@ Gerado por `tools/medicoes` (motor 0.1.0). Não editar à mão: o CI regenera es
 | Saídas | CV de nível (+1 V no joystick, nível 3) | 15 dB/V (média) | Handbook p.15 | 14.7 dB | sim |
 | Entradas | Linha: 2 Vpp na entrada | 4 Vpp | prompt, parte 3 (ganho ×2,13 do esquema) | 4.26 Vpp | sim |
 | Entradas | Microfone: 5 mVpp na entrada | ganho ≈ 213 (esquema) | 13c5a8.pdf p.21 | 1.06 Vpp | sim |
-| Joystick | Deflexão total, Range 10 | 2 V (decisão; manuais dizem 1,5 V) | prompt | 2 V | sim |
+| Joystick | Deflexão total, Range 10 | 1,5 V (manual de serviço e Handbook) | 13c5a8.pdf p.7 | 1,5 V | sim |
 | Medidor | Modo controle, +1 V na fonte | fundo de escala (+1) | Handbook p.15 | 1  | sim |
 | Medidor | Modo controle, -0,5 V na fonte | -0,5 (zero no centro) | Handbook p.15 | -0.5  | sim |
 | Medidor | Modo sinal, seno de 4 Vpp | fundo de escala (1) | Handbook p.15 | 1  | sim |

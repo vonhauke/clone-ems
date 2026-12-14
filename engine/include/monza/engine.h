@@ -43,7 +43,7 @@ class Engine {
   static constexpr int kOversample = Oversampler4::kFactor;
   static constexpr float kInputVoltsPerUnit = 1.0f;   // host 1.0 = 1 V at the input jacks
   static constexpr float kOutputUnitsPerVolt = 0.5f;  // 2 V peak at the signal outputs = 0 dBFS
-  static constexpr double kJoystickVolts = 2.0;       // decision: +-2 V (manuals: +-1.5 V)
+  static constexpr double kJoystickVolts = 1.5;       // +-1.5 V: service manual spec table (13c5a8.pdf p.7) and Handbook
   static constexpr double kSourceDriveOhms = 300.0;   // module output stage behind its pot (ASSUMPTION)
   static constexpr double kLevelPotOhms = 5000.0;     // VR24/25/26/33 are 5K log
   static constexpr double kFeedbackOhms = 18000.0;    // R309 / R310 to rows 1-2

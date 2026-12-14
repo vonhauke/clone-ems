@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-13, ao fim da etapa 3. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-13, ao fim da etapa 3 (escuta aprovada pelo Pedro). Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -18,7 +18,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 - Imperfeições como parâmetros, com um controle global de "tolerância de componentes".
 - Matriz 16×16 modelada como **rede resistiva** (pinos são resistores). Layout Synthi/Mk2 como padrão (linhas 1–2 = saídas dos canais; colunas A = saída 1, B = medidor, C = saída 2). Layout Mk1 como modo opcional. Mapas em tabelas fáceis de trocar (`engine/src/matrix.cpp`).
 - Plugin é **instrumento** (MIDI sempre funciona) e tem entrada sidechain para as entradas externas. O seletor de Sidechain aparece no Live (risco R1 resolvido).
-- Joystick ±2 V (os manuais dizem ±1,5 V; divergência registrada).
+- Joystick ±1,5 V (manual de serviço `13c5a8.pdf` p.7 e Handbook; SOS diz ~±2 V). Trocado de ±2 V em 2026-12-13.
 - Portamento do KS **fora da v1**. Vazamento do anel modelado em volts (típico 5 mVpp, máx. 10 mVpp com entrada de 1,5 Vpp). Níveis de onda de fábrica do `EMS SM.pdf`. Trapézio do envelope ±3 V nos dois plugins.
 - Ganho do microfone **×213** (do esquema), não ×100.
 - Dial 8 dos osciladores 1 e 2 = **2088 Hz** (calibração de fábrica), não 2093 Hz.
@@ -38,7 +38,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 |---|---|---|
 | 1 | Esqueleto JUCE + CMake + CI Windows e macOS | **Pronta**, confirmada no Live |
 | 2 | Matriz, canais de saída, medidor, entradas, joystick | **Pronta**, confirmada por escuta |
-| 3 | Osciladores 1–3 e ruído | **Pronta no CI** (42/42 alvos). **Falta a escuta do Pedro no Mac** |
+| 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
 | 4 | Filtro e modulador em anel (**Opus**) | Próxima. Ler antes os artigos em `docs/fontes/` |
 | 5 | Envelope (trapézio) e reverb de mola | |
 | 6 | Entradas externas (sidechain), CV, MIDI | |

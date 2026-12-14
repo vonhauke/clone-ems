@@ -146,7 +146,7 @@ double outputCvDbPerVolt() {
   auto levelWithStick = [](float stick) {
     Rig g;
     g.p.outLevel[0] = 3.0f;
-    g.p.joyY = stick;          // row 16, +-2 V at full deflection
+    g.p.joyY = stick;          // row 16, +-1.5 V at full deflection
     g.p.joyRangeY = 10.0f;
     g.apply();
     g.e.setTestSource(2, sine(261.0, 1.0), Engine::kSourceDriveOhms);
@@ -157,8 +157,8 @@ double outputCvDbPerVolt() {
     g.run(0.5, l, r);
     return goertzelAmp(l, static_cast<size_t>(0.25 * g.fs()), 261.0, g.fs());
   };
-  // +0.5 deflection = +1 V EMF
-  return gainToDb(levelWithStick(0.5f) / levelWithStick(0.0f));
+  // +2/3 deflection = +1 V EMF
+  return gainToDb(levelWithStick(2.0f / 3.0f) / levelWithStick(0.0f));
 }
 
 double inputAmpVpp(bool mic, double vppIn) {
@@ -378,7 +378,7 @@ double osc1RampToOutputVpp() {
 double osc1CvOctavesPerVolt() {
   auto freqAt = [](float emf) {
     Rig g;
-    g.p.joyX = emf / 2.0f;     // +-2 V full deflection
+    g.p.joyX = emf / 1.5f;     // +-1.5 V full deflection
     g.p.joyRangeX = 10.0f;
     g.apply();
     g.e.setPin(14, 8, PinType::White);  // row 15 (stick X) -> column I (Osc 1 CV)
@@ -413,7 +413,7 @@ std::vector<Row> factoryTable() {
   t.push_back({"Saídas", "CV de nível (+1 V no joystick, nível 3)", "15 dB/V (média)", "Handbook p.15", outputCvDbPerVolt(), "dB", 10.0, 20.0});
   t.push_back({"Entradas", "Linha: 2 Vpp na entrada", "4 Vpp", "prompt, parte 3 (ganho ×2,13 do esquema)", inputAmpVpp(false, 2.0), "Vpp", 3.6, 4.6});
   t.push_back({"Entradas", "Microfone: 5 mVpp na entrada", "ganho ≈ 213 (esquema)", "13c5a8.pdf p.21", inputAmpVpp(true, 0.005), "Vpp", 0.95, 1.2});
-  t.push_back({"Joystick", "Deflexão total, Range 10", "2 V (decisão; manuais dizem 1,5 V)", "prompt", joystickVolts(), "V", 1.98, 2.02});
+  t.push_back({"Joystick", "Deflexão total, Range 10", "1,5 V (manual de serviço e Handbook)", "13c5a8.pdf p.7", joystickVolts(), "V", 1.48, 1.52});
   t.push_back({"Medidor", "Modo controle, +1 V na fonte", "fundo de escala (+1)", "Handbook p.15", meterControl(1.0), "", 0.95, 1.05});
   t.push_back({"Medidor", "Modo controle, -0,5 V na fonte", "-0,5 (zero no centro)", "Handbook p.15", meterControl(-0.5), "", -0.55, -0.45});
   t.push_back({"Medidor", "Modo sinal, seno de 4 Vpp", "fundo de escala (1)", "Handbook p.15", meterSignal(4.0), "", 0.9, 1.05});
