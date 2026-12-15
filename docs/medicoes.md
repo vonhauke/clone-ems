@@ -61,5 +61,28 @@ Gerado por `tools/medicoes` (motor 0.1.0). Não editar à mão: o CI regenera es
 | Anel | Vazamento, 1,5 Vpp só na entrada A | ≤ 10 mVpp (típico 5) | EMS SM.pdf p.18 (Ring Modulator) | 3.79 mVpp | sim |
 | Anel | Vazamento, 1,5 Vpp só na entrada B | ≤ 10 mVpp (típico 5) | EMS SM.pdf p.18 (Ring Modulator) | 3.79 mVpp | sim |
 | Anel | Vazamento: pior de 20 unidades (tolerância 100 %) | ≤ 10 mVpp | EMS SM.pdf p.18 (Ring Modulator) | 6.88 mVpp | sim |
+| Envelope | Todos os botões em 0: repetição do trapézio | ~65 Hz (90 % do máximo; PR12) | EMS SM.pdf p.16 (Envelope Shaper); checklist do Cloney | 64.7 Hz | sim |
+| Envelope | Trapézio: excursão | −3 V (ligado) a +3 V (desligado) | Handbook; manual do VCS3 | 6 Vpp | sim |
+| Envelope | On 10, Attack apertado uma vez: tempo ligado | ≈ 5 s (mínimo absoluto 4 s) | EMS SM.pdf p.16 (Envelope Shaper) | 5 s | sim |
+| Envelope | On 10, reciclando sozinho: tempo ligado | 2,5 s (mínimo da especificação) | EMS SM.pdf p.16 (Envelope Shaper) | 2.5 s | sim |
+| Envelope | Decay 10: duração da descida | > 15 s | EMS SM.pdf p.16 (Envelope Shaper) | 20 s | sim |
+| Envelope | Decay 10, Off 5: recicla sozinho ao fim (espera até o novo ataque) | recicla | EMS SM.pdf p.16 (Envelope Shaper) | 0.498 s | sim |
+| Envelope | Off 7: não recicla (espera 40 s depois da descida) | não recicla | EMS SM.pdf p.16 (Envelope Shaper) | -1 s (−1 = nunca) | sim |
+| Envelope | Off 10: não recicla | não recicla | EMS SM.pdf p.16 (Envelope Shaper) | -1 s (−1 = nunca) | sim |
+| Envelope | Off 0: tempo até o novo ataque | 10 ms (mínimo da especificação) | Handbook | 9.98 ms | sim |
+| Envelope | Decay: +0,4 V no CV (incluindo o pino) multiplica o tempo por | 2 (0,4 V/oit) | SOS; Handbook | 2 × | sim |
+| Envelope | Vazamento do modulador em repouso, 1,5 Vpp na entrada | ≤ 5 mVpp | EMS SM.pdf p.16 (Envelope Shaper) | 0.567 mVpp | sim |
+| Envelope | Com Attack apertado: saída ÷ entrada | ≥ 1 | EMS SM.pdf p.16 (Envelope Shaper) | 1.26 × | sim |
+| Envelope | On 10 pressionado: pior de 20 unidades (tolerância 100 %) | ≥ 4 s | EMS SM.pdf p.16 (Envelope Shaper) | 4.28 s | sim |
+| Envelope | Decay 10: pior de 20 unidades (tolerância 100 %) | > 15 s | EMS SM.pdf p.16 (Envelope Shaper) | 16.2 s | sim |
+| Envelope | Off 7: alguma das 20 unidades recicla? (tolerância 100 %) | nenhuma | EMS SM.pdf p.16 (Envelope Shaper) | -1 s (−1 = nenhuma) | sim |
+| Envelope | Vazamento: pior de 20 unidades (tolerância 100 %) | ≤ 5 mVpp | EMS SM.pdf p.16 (Envelope Shaper) | 0.858 mVpp | sim |
+| Reverb | Mix 0: ganho de um seno de 1 kHz (seco) | seco | EMS SM.pdf p.13 (Reverberation) | 1 × | sim |
+| Reverb | Mix 2: cauda 0,2–0,5 s depois de uma rajada | ainda seco (PR3) | EMS SM.pdf p.13 (Reverberation) | -177 dB | sim |
+| Reverb | Mix 10: cauda relativa à rajada | reverberação audível | EMS SM.pdf p.13 (Reverberation) | -12.6 dB | sim |
+| Reverb | Mix 10 menos Mix 6 (crescente a partir de 2) | +6 dB (mistura linear) | EMS SM.pdf p.13 (Reverberation) | 6.02 dB | sim |
+| Reverb | Mix 2 com +1,5 V no CV de mix: cauda menos a do Mix 10 | −8,5 dB (−2 V = 0 %, +2 V = 100 %) | Handbook | -8.52 dB | sim |
+| Reverb | Decaimento da cauda (−60 dB) | até ~2 s | SOS | 1.6 s | sim |
+| Reverb | Ceifa com 12 Vpp na entrada: assimetria | simétrica | EMS SM.pdf p.13 (Reverberation) | 0.000874 % | sim |
 
-57 de 57 dentro do alvo.
+80 de 80 dentro do alvo.

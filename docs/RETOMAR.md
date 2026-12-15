@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-15, com a etapa 4 confirmada por escuta. Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-15, com a etapa 5 pronta no CI (falta a escuta). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -45,7 +45,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 2 | Matriz, canais de saída, medidor, entradas, joystick | **Pronta**, confirmada por escuta |
 | 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
 | 4 | Filtro e modulador em anel (**Opus**) | **Pronta e confirmada por escuta** (57/57 alvos; VCS3 e AKS, 14–15/12) |
-| 5 | Envelope (trapézio) e reverb de mola | |
+| 5 | Envelope (trapézio) e reverb de mola | **Pronta no CI** (80/80 alvos). Falta a escuta |
 | 6 | Entradas externas (sidechain), CV, MIDI | |
 | 7 | KS: teclado de 30 notas e sequenciador | |
 | 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | |
@@ -54,7 +54,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 ## 5. Mapa do repositório
 - `CMakeLists.txt`: raiz. Opções `MONZA_BUILD_PLUGIN` e `MONZA_BUILD_TESTS`. `enable_testing()` fica aqui.
 - `engine/`: motor sem JUCE.
-  - `include/monza/` (cabeçalhos) e `src/`: `matrix`, `vco`, `noise`, `filter`, `ring_mod`, `output_channel`, `input_amp`, `meter`, `oversampler`, `engine`, `version`. Chaves de tolerância em `tolerance.h` (`tolkey`).
+  - `include/monza/` (cabeçalhos) e `src/`: `matrix`, `vco`, `noise`, `filter`, `ring_mod`, `envelope`, `spring_reverb`, `output_channel`, `input_amp`, `meter`, `oversampler`, `engine`, `version`. Chaves de tolerância em `tolerance.h` (`tolkey`).
   - `measure/`: funções de medição (Vpp, frequência, THD, ruído...) e `factoryTable()`.
   - `tests/`: Catch2 (smoke, matrix, factory, oscillators, filter_ring). `test_factory` falha se qualquer linha da `factoryTable()` sair da janela.
 - `tools/medicoes/main.cpp`: gera a tabela de `docs/medicoes.md`.
@@ -80,11 +80,28 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Joystick:** ±1,5 V vezes o Range (pot linear). Pelo pino de 2k7 perde ~2 %. Medido no Mac: X ou Y em 0,25 → 577 Hz, 0,5 → 1276 Hz, 1,0 → 6231 Hz, com o Osc 1 em 261 Hz.
 - **Filtro (`Filter`):** escada de diodos de Civolani & Fontana (DAFx-08, eq. 30), 4 estados com tanh, regra trapezoidal + Newton-Raphson (3 a 5 iterações). `kf = 0,5 + 4,85·Response/5` (oscila acima de 5). I0 = 33,15 µA·2^(1,1·(F−5) + CV/(0,2 V·0,787)). Saída = 6,446·kf·v4. Entrada ×0,2115 (R84/R85). Slew do CV de 8,9 ms (C31), ligado por padrão. Ruído interno de 1 µV para a oscilação começar sozinha. As constantes vieram de um protótipo em Python que não está no Git; se precisar, refazer a partir de `filter.cpp`.
 - **Anel (`RingMod`):** `4·tanh(0,73·a)/0,73 · tanh(0,35·b)/0,35`, mais vazamento de fundamental e 2º harmônico, limite de 3 V de pico, passa-altas de 9,4 Hz nas entradas e de 2 Hz na saída.
+- **Envelope (`Envelope`):** fases Off → Attack → On → Decay; apertar vai ao ataque a partir da tensão atual e segura em cheio enquanto apertado. Trapézio +3 V (desligado) a −3 V (ligado). Attack 2 ms·500^(botão/10); On 5 s × curva log (2,5 s ao reciclar); Decay pela tabela de 11 pontos do iVCS3 (0,0034 s … 20 s) × 2^(CV/0,4 V); Off por RC (10 ms em 0, ~0,5 s em 5, infinito a partir de ~6,6, não recicla). Modulador: ganho 1,6, vazamento 3·10⁻⁴, curvatura 0,04/V, limite ±3 V.
+- **Reverb (`SpringReverb`):** duas molas (25 e 30 ms) em laço com 24 allpass (a = −0,55), perda de 3,5 kHz, realimentação 0,90, tanque a ~24 kHz. Mix: seco até 2, linear até 10 (só molhado), CV de −2 V a +2 V. Ceifa simétrica em ±3 V.
 - **Ligações no motor:** filtro e anel leem as colunas da amostra anterior (H, N; E, F) e viram "ondas" `WFilter` e `WRing` com pots de nível log de 5K, como os osciladores.
-- **Matriz, layout Synthi/Mk2 (padrão).** Linhas: 1 Out 1, 2 Out 2, 3 Osc 1, 4 Osc 2, 5 Osc 3 quadrada, 6 Osc 3 triângulo, 7 Ruído, 8 In 1, 9 In 2, 10 Filtro, 11 Trapézio, 12 Sinal do envelope, 13 Anel, 14 Reverb, 15 Stick X, 16 Stick Y. Colunas: A Out 1, B Medidor, C Out 2, D Entrada do envelope, E Anel A, F Anel B, G Entrada do reverb, H Entrada do filtro, I Osc 1 f, J Osc 2 f, K Osc 3 f, L Decay, M Mix do reverb, N Filtro f, O Nível Out 1, P Nível Out 2. Envelope e reverb ainda são fontes mudas.
+- **Matriz, layout Synthi/Mk2 (padrão).** Linhas: 1 Out 1, 2 Out 2, 3 Osc 1, 4 Osc 2, 5 Osc 3 quadrada, 6 Osc 3 triângulo, 7 Ruído, 8 In 1, 9 In 2, 10 Filtro, 11 Trapézio, 12 Sinal do envelope, 13 Anel, 14 Reverb, 15 Stick X, 16 Stick Y. Colunas: A Out 1, B Medidor, C Out 2, D Entrada do envelope, E Anel A, F Anel B, G Entrada do reverb, H Entrada do filtro, I Osc 1 f, J Osc 2 f, K Osc 3 f, L Decay, M Mix do reverb, N Filtro f, O Nível Out 1, P Nível Out 2. Envelope e reverb agora têm fonte (etapa 5).
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
-## 8. Estado atual (etapa 4 confirmada por escuta)
+## 8. Estado atual (etapa 5 pronta no CI, falta a escuta; etapas 1 a 4 confirmadas por escuta)
+- Último CI (commit `4eb8438`): engine e macOS verdes; **80 de 80** alvos de fábrica passam (`docs/medicoes.md`), 23 deles do envelope e do reverb. (O Windows ainda rodava quando isto foi escrito.)
+- **Envelope (`Envelope`)** e **reverb (`SpringReverb`)** novos. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 5".
+- Parâmetros novos: Envelope attack / on / decay / off (padrões 1, 3, 5 e 10), Envelope signal level (linha 12), Envelope trapezoid level (linha 11), Envelope attack (botão, liga/desliga: ligado = apertado), Reverb mix (começa a subir em 2), Reverb level (linha 14). As linhas 11, 12 e 14 da matriz passaram a ter fonte.
+- **Falta a escuta da etapa 5.** Base de todos os testes: todos os controles em 0 e sem pinos, menos Output 1 level e Output 2 level em 5; Envelope attack 1, on 3, decay 5, off 10 (os padrões) e Osc 1 frequency 6, shape 5. O botão Attack é liga/desliga: **ligar = apertar, desligar = soltar**.
+  1. **Envelope como volume:** Osc 1 sine level 10. Linha 3 (Osc 1) × coluna D (Env in); linha 12 (Env sig) × colunas A e C; Envelope signal level 10. Em Envelope: Attack 2, On 3, Decay 5, Off 10. Ligar o botão: o som sobe em ~7 ms e fica em cheio. Desligar: segura ~0,17 s e some em ~1,6 s. Ligar e desligar logo em seguida dá um "toc" curto com cauda. Sem apertar nada o som é quase mudo.
+  2. **Re-disparo:** com o patch do teste 1, desligar o botão (a descida começa) e ligar de novo no meio: o som volta a subir **a partir do nível em que estava**, sem voltar a zero.
+  3. **Trapézio como CV:** tirar os pinos da linha 12. Osc 1 sine level 10; linha 3 × coluna A; linha 11 (Trapezoid) × coluna I (Osc 1 f); Envelope trapezoid level 5. Parado, o Tuner mostra ~500 Hz (trapézio em +3 V). Ligar o botão: a nota cai para ~140 Hz em ~7 ms. Desligar: sobe de volta em ~1,6 s.
+  4. **Recicla sozinho:** mesmo patch do teste 3, Envelope Attack 6, On 2, Decay 5, Off 3. Com o botão desligado a nota fica subindo e descendo sozinha, a cada ~2 s. Off em 7 ou mais: para de repetir (acima de ~6,6 o tempo de Off vira infinito; em 10 também não recicla).
+  5. **Repetição rápida:** Envelope Attack 0, On 0, Decay 0, Off 0, Trapezoid level 2: a nota treme a ~65 Hz, como um oscilador grave.
+  6. **Decay por CV:** com o teste 1, linha 15 (Stick X) × coluna L (Decay), Joystick range X 10. Joystick X em 0,25 dobra o tempo do decay (~3 s); em −0,25 ele cai pela metade (~0,8 s). Em 1 passa de 20 s. (0,4 V por oitava de tempo.)
+  7. **Reverb:** tirar os pinos. Osc 1 sine level 10, linha 3 × coluna D, Env: Attack 0, On 0, Decay 3, Off 10, linha 12 × coluna G (Rev in), linha 14 (Reverb) × colunas A e C, Envelope signal level 10, Reverb level 10. Ligar e desligar o botão logo em seguida (um "toc"). Reverb mix 0 e 2: só o toc, seco. Mix 5: toc com cauda de mola. Mix 10: só a mola ("boing" metálico de ~1,5 s, sem o toc seco).
+  8. **Mix por CV:** com o teste 7 e Mix 2, linha 15 (Stick X) × coluna M (Rev mix): Joystick X de 0 até 1 faz a cauda aparecer (mix de ~37 % em 1).
+  9. Anotar: estalos, aliasing, CPU do Live, e **como soa a mola** (brilho, densidade, se parece com uma mola de verdade).
+
+### Etapa 4 (arquivada, confirmada na escuta de 14–15/12)
 - Último CI (commit `dc020f4`): verde nos três jobs. **57 de 57** alvos de fábrica passam (`docs/medicoes.md`), 17 deles do filtro e do anel.
 - Filtro: modelo de Civolani & Fontana, calibrado pelos alvos de fábrica. Anel: célula de Gilbert com vazamento em volts. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 4".
 - Parâmetros novos: Filter frequency, Filter response, Filter level, Filter CV slew (original), Ring modulator level.
@@ -123,11 +140,10 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
-1. ~~Escuta da etapa 4~~ (feita, 15/12).
+1. Pedro ouve a etapa 5 (roteiro na seção 8) e responde. A mola é o ponto mais subjetivo: ajustar brilho, densidade e decaimento pelo que ele ouvir (constantes no topo de `spring_reverb.h`).
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
-3. Etapa 5 (envelope e reverb de mola). Modelo: pela regra 4, Sonnet basta. Seguir `docs/plano.md` (envelope com Q48 como resistor controlado e re-disparo a partir da tensão atual; mola com allpass dispersivo e atraso de 59 ms, como o iVCS3).
-4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU.
-
+3. Etapa 6 (entradas externas, joystick, CV, MIDI). Sonnet. O gatilho do envelope pelo teclado/MIDI já tem gancho: `Engine::setExternalGate(bool)`.
+4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU, polaridade normal do trapézio como opção.
 
 ## 12. Dicas técnicas do ambiente
 - O CI leva alguns minutos. Acompanhar com `gh run list` / `gh run view`.

@@ -70,6 +70,25 @@ O que ficou fora do esperado, ou foi suposto sem documento, com o motivo. Atuali
 
 **Escuta (Pedro, 14–15/12, VCS3 e AKS):** confirmada. Filtro: auto-oscilação em 261 Hz, varredura F 0–10, limiar perto de Response 5, filtragem e slew como esperado. Anel: 522,0 Hz no Tuner (seno × triângulo, Osc 1 e 2 no dial 6); sem a entrada B, ~57 dB de rejeição (pico de ~-15 dB para ~-72 dB). Não medidos ainda: aliasing do filtro e CPU.
 
+## Etapa 5: envelope e reverb de mola (15/12)
+
+**Fontes lidas:** esquemas `13c5a8.pdf` p.15 (envelope, "VCS 3/1552/CCT 4") e p.13 (reverb), texto de ajuste p.14 do EMS SM (envelope) e p.13 (reverb), o artigo do iVCS3 (Giordani & Petrolati, seções 6 e 8: re-disparo a partir da tensão atual, mola com allpass dispersivo, tabela de 11 pontos do botão Decay medida num VCS3 de 1969) e a transcrição em `pesquisa-base.md`. Os esquemas escaneados são ilegíveis nos valores pequenos, então nenhum componente foi tirado deles além dos já transcritos.
+
+| Item | Decisão | Por quê / status |
+|---|---|---|
+| Fases do envelope | Off → Attack → On → Decay → Off. Apertar o botão sempre vai para o ataque **a partir da tensão atual**; segura em cheio enquanto apertado; só depois contam o On e o Decay | iVCS3, figs. 10–12 |
+| Trapézio | +3 V desligado, −3 V ligado (polaridade invertida é característica do original) | Decisão anterior (±3 V), manual do VCS3. Uma opção "polaridade normal" pode vir depois |
+| Attack | 2 ms a 1 s, exponencial pelo botão (2 ms × 500^(botão/10)) | Handbook. **Curva do botão suposta**: o pot é 1M log, mas a curva real não foi medida |
+| On | 5 s × curva logarítmica do botão quando apertado uma vez (mínimo 4 s); **2,5 s** quando recicla sozinho (fator 0,5) | EMS SM p.14: "~5 s, mínimo absoluto 4 s" e "tempo On é sempre menor quando recicla sozinho" |
+| Decay | Tabela de 11 pontos do iVCS3 (0,010 … 11 s) com interpolação linear; **ponto 0 = 3,4 ms** (calibra o trapézio livre em ~65 Hz, ajuste PR12) e **ponto 10 = 20 s** ("deve passar de 15 s"). O CV multiplica o tempo por 2^(V/0,4 V) | Tabela do iVCS3 + texto de ajuste. O sinal do CV (positivo = mais lento) é **suposição** |
+| Off | Carga RC do C48 efetivo (9,8 µF) pelo pot de 1M log em direção à alimentação, com carga de 100K; recicla enquanto o RC chega ao limiar Vp de Q45 (3,75 V, ±0,25 V). Dá 10 ms em 0, ~0,5 s em 5, infinito a partir de ~6,6 | EMS SM p.14: "não recicla com Off em 10, confira com 7". **Os valores do RC são calibrados**, não lidos (R148 e Vp entram só como tolerância). Com tolerância 100 % nenhuma unidade recicla em 7 |
+| Modulador (VCA) | Ganho 1,6 (coluna → linha) × posição do trapézio, vazamento de 3·10⁻⁴ ("rejeição de sinal zero" após PR7), curvatura de JFET de 0,04/V só no meio da faixa, limite de ±3 V (5 Vpp) | Alvos: vazamento ≤ 5 mVpp, saída ≥ entrada com Attack apertado. **A curvatura é suposição** |
+| Reverb: estrutura | Duas molas de 25 e 30 ms em laço, cada uma com 24 allpass de 1ª ordem (a = −0,55), perda passa-baixas de 3,5 kHz e realimentação 0,90; tanque a ~24 kHz, filtro de entrada e saída em 7 kHz | Parker / iVCS3. **Densidade, brilho e decaimento foram ajustados na conta, não por medição**: não há resposta ao impulso do tanque original |
+| Reverb: Mix | Seco em 0 e 2; a mistura sobe linear de 2 a 10 (0 % a 100 %); o CV soma de −2 V (0 %) a +2 V (100 %). Em 10 sai **só o molhado** | Texto de ajuste (PR3) e Handbook. **A curva do JFET Q10 foi tomada como linear** |
+| Reverb: amplificador | Ceifa simétrica suave em ±3 V na entrada do tanque e na saída | EMS SM p.13: "o amplificador do reverb deve ceifar simetricamente" |
+| Decaimento do reverb | ~1,6 s a −60 dB com Mix 10 | SOS (~2 s). Ajuste de escuta |
+| Parâmetros novos | Envelope attack/on/decay/off, Envelope signal level (linha 12), Envelope trapezoid level (linha 11), Envelope attack (botão), Reverb mix, Reverb level (linha 14) | O botão Attack é um parâmetro de liga/desliga; o gatilho pelo teclado/MIDI fica para a etapa 6 (`Engine::setExternalGate`) |
+
 ## Correção de infraestrutura
 
 Desde a etapa 1 o CI chamava `ctest` sem que os testes estivessem registrados na raiz do projeto, então a etapa "Test" passava **sem rodar nenhum teste**. Os 16 alvos da etapa 2 que você viu em `medicoes.md` vinham da ferramenta de medições, não do Catch2. Corrigido na etapa 3 (`enable_testing` na raiz e `--no-tests=error`); com os testes realmente rodando, todos passam.
