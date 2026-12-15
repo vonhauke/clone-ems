@@ -68,6 +68,8 @@ O que ficou fora do esperado, ou foi suposto sem documento, com o motivo. Atuali
 | Vazamento do anel | Nominal: 3,5 mVpp de fundamental + 1,5 mVpp de 2º harmônico com 1,5 Vpp (≈ 5 mVpp típico); com tolerância, até 1,9× (< 10 mVpp) | Decisão já registrada (vazamento em volts). A deriva térmica da entrada A não foi modelada |
 | Acoplamento das entradas do anel | Passa-altas de 9,4 Hz (C42/C44 2,5 µF com ~6k8) | **Suposição** sobre a carga |
 
+**Escuta (Pedro, 14–15/12, VCS3 e AKS):** confirmada. Filtro: auto-oscilação em 261 Hz, varredura F 0–10, limiar perto de Response 5, filtragem e slew como esperado. Anel: 522,0 Hz no Tuner (seno × triângulo, Osc 1 e 2 no dial 6); sem a entrada B, ~57 dB de rejeição (pico de ~-15 dB para ~-72 dB). Não medidos ainda: aliasing do filtro e CPU.
+
 ## Correção de infraestrutura
 
 Desde a etapa 1 o CI chamava `ctest` sem que os testes estivessem registrados na raiz do projeto, então a etapa "Test" passava **sem rodar nenhum teste**. Os 16 alvos da etapa 2 que você viu em `medicoes.md` vinham da ferramenta de medições, não do Catch2. Corrigido na etapa 3 (`enable_testing` na raiz e `--no-tests=error`); com os testes realmente rodando, todos passam.

@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-13 (fim do dia), com a etapa 4 pronta no CI (falta a escuta). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-15, com a etapa 4 confirmada por escuta. Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -44,7 +44,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 1 | Esqueleto JUCE + CMake + CI Windows e macOS | **Pronta**, confirmada no Live |
 | 2 | Matriz, canais de saída, medidor, entradas, joystick | **Pronta**, confirmada por escuta |
 | 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
-| 4 | Filtro e modulador em anel (**Opus**) | **Pronta no CI** (57/57 alvos). Falta a escuta |
+| 4 | Filtro e modulador em anel (**Opus**) | **Pronta e confirmada por escuta** (57/57 alvos; VCS3 e AKS, 14–15/12) |
 | 5 | Envelope (trapézio) e reverb de mola | |
 | 6 | Entradas externas (sidechain), CV, MIDI | |
 | 7 | KS: teclado de 30 notas e sequenciador | |
@@ -84,16 +84,16 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Matriz, layout Synthi/Mk2 (padrão).** Linhas: 1 Out 1, 2 Out 2, 3 Osc 1, 4 Osc 2, 5 Osc 3 quadrada, 6 Osc 3 triângulo, 7 Ruído, 8 In 1, 9 In 2, 10 Filtro, 11 Trapézio, 12 Sinal do envelope, 13 Anel, 14 Reverb, 15 Stick X, 16 Stick Y. Colunas: A Out 1, B Medidor, C Out 2, D Entrada do envelope, E Anel A, F Anel B, G Entrada do reverb, H Entrada do filtro, I Osc 1 f, J Osc 2 f, K Osc 3 f, L Decay, M Mix do reverb, N Filtro f, O Nível Out 1, P Nível Out 2. Envelope e reverb ainda são fontes mudas.
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
-## 8. Estado atual (etapa 4 pronta no CI, falta a escuta)
+## 8. Estado atual (etapa 4 confirmada por escuta)
 - Último CI (commit `dc020f4`): verde nos três jobs. **57 de 57** alvos de fábrica passam (`docs/medicoes.md`), 17 deles do filtro e do anel.
 - Filtro: modelo de Civolani & Fontana, calibrado pelos alvos de fábrica. Anel: célula de Gilbert com vazamento em volts. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 4".
 - Parâmetros novos: Filter frequency, Filter response, Filter level, Filter CV slew (original), Ring modulator level.
-- **Falta a escuta da etapa 4.** Base: tudo em 0 e sem pinos, menos Output 1 level e Output 2 level em 5.
+- **Escuta da etapa 4 feita (14–15/12, VCS3 e AKS): tudo bateu.** Filtro oscilando em 261 Hz, varredura, limiar perto de 5, filtragem e slew conforme o roteiro. Anel: Tuner 522,0 Hz com senoide × triângulo; sem a entrada B o pico cai de ~-15 dB para ~-72 dB (~57 dB de rejeição, o manual pede ≥ 50). **Armadilha do teste do anel:** zerar Osc 1 ramp level. Com a rampa ligada o produto tem componente em 261 Hz e o Tuner lê 261 (não é defeito). Cada plugin guarda seus próprios controles. Roteiro usado (base: tudo em 0 e sem pinos, menos Output 1 level e Output 2 level em 5): tudo em 0 e sem pinos, menos Output 1 level e Output 2 level em 5.
   1. **Filtro oscilando:** linha 10 (Filter) × colunas A e C. Filter response 10, Filter level 10, Filter frequency 5. Tuner: Dó, 261 Hz; Spectrum: um pico, quase seno. Girar Frequency de 0 a 10: de ~7 Hz até ~11,6 kHz.
   2. **Limiar:** baixar Filter response de 10 até a oscilação sumir. Deve sumir perto de 5.
   3. **Filtrando:** Osc 1 ramp level 10, Osc 1 frequency 5. Linha 3 (Osc 1) × coluna H (Filt in), linha 10 × A e C, Filter level 10, Response 0. Girar Filter frequency: o brilho fecha. Response entre 4 e 5: pico ressonante.
   4. **Slew:** linha 6 (Osc 3 tri) × coluna N (Filt f), Osc 3 tri level 3, Osc 3 frequency 8. Comparar Filter CV slew ligado e desligado.
-  5. **Anel:** Osc 1 sine level 10 e Osc 2 tri/ramp level 10, as duas frequências em 6. Linha 3 × coluna E (Ring A), linha 4 × coluna F (Ring B), linha 13 (Ring) × A e C, Ring modulator level 10. Tuner: Dó uma oitava acima (522 Hz). Mexer em Osc 2 frequency: sons metálicos. Tirar o pino da coluna F: quase silêncio.
+  5. **Anel:** Osc 1 sine level 10, **Osc 1 ramp level 0**, e Osc 2 tri/ramp level 10, as duas frequências em 6. Linha 3 × coluna E (Ring A), linha 4 × coluna F (Ring B), linha 13 (Ring) × A e C, Ring modulator level 10. Tuner: Dó uma oitava acima (522 Hz). Mexer em Osc 2 frequency: sons metálicos. Tirar o pino da coluna F: quase silêncio.
   6. Anotar: estalos, aliasing, CPU do Live.
 
 ## 9. Suposições abertas (lista completa em `docs/pendencias.md`)
@@ -123,7 +123,7 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
-1. Pedro ouve a etapa 4 (roteiro na seção 8) e responde. Corrigir o que ele apontar.
+1. ~~Escuta da etapa 4~~ (feita, 15/12).
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
 3. Etapa 5 (envelope e reverb de mola). Modelo: pela regra 4, Sonnet basta. Seguir `docs/plano.md` (envelope com Q48 como resistor controlado e re-disparo a partir da tensão atual; mola com allpass dispersivo e atraso de 59 ms, como o iVCS3).
 4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU.
