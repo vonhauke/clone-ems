@@ -791,18 +791,18 @@ std::vector<Row> factoryTable() {
                envDecay(7.0, 10.0, 0.4 * kPinReference, 0.0, 1, 1.0).seconds / envDecay(7.0, 10.0, 0.0, 0.0, 1, 1.0).seconds, "×", 1.9, 2.1});
   t.push_back({"Envelope", "Vazamento do modulador em repouso, 1,5 Vpp na entrada", "≤ 5 mVpp", se, envBreakthroughMv(), "mVpp", 0.0, 5.0});
   t.push_back({"Envelope", "Com Attack apertado: saída ÷ entrada", "≥ 1", se, envPressedGain(), "×", 1.0, 2.5});
-  double worstOn = 1e9, worstDecay = 1e9, anyRecycle = -1.0, worstLeak = 0.0;
+  double worstOn = 1e9, worstDecay = 1e9, anyRecycle = -1.0, worstEnvLeak = 0.0;
   for (unsigned s = 1; s <= 20; ++s) {
     worstOn = std::min(worstOn, envOnSeconds(false, 100.0, s));
     worstDecay = std::min(worstDecay, envDecay(10.0, 10.0, 0.0, 100.0, s, 0.1).seconds);
     const double r7 = envDecay(0.0, 7.0, 0.0, 100.0, s, 15.0).recycleAfter;
     if (r7 >= 0.0) anyRecycle = r7;
-    worstLeak = std::max(worstLeak, envBreakthroughMv(100.0, s));
+    worstEnvLeak = std::max(worstEnvLeak, envBreakthroughMv(100.0, s));
   }
   t.push_back({"Envelope", "On 10 pressionado: pior de 20 unidades (tolerância 100 %)", "≥ 4 s", se, worstOn, "s", 4.0, 7.0});
   t.push_back({"Envelope", "Decay 10: pior de 20 unidades (tolerância 100 %)", "> 15 s", se, worstDecay, "s", 15.0, 40.0});
   t.push_back({"Envelope", "Off 7: alguma das 20 unidades recicla? (tolerância 100 %)", "nenhuma", se, anyRecycle, "s (−1 = nenhuma)", -1.0, -1.0});
-  t.push_back({"Envelope", "Vazamento: pior de 20 unidades (tolerância 100 %)", "≤ 5 mVpp", se, worstLeak, "mVpp", 0.0, 5.0});
+  t.push_back({"Envelope", "Vazamento: pior de 20 unidades (tolerância 100 %)", "≤ 5 mVpp", se, worstEnvLeak, "mVpp", 0.0, 5.0});
 
   const char* sv = "EMS SM.pdf p.13 (Reverberation)";
   t.push_back({"Reverb", "Mix 0: ganho de um seno de 1 kHz (seco)", "seco", sv, reverbDryGain(0.0), "×", 0.98, 1.02});
