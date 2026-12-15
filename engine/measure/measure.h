@@ -82,6 +82,33 @@ RingOut ringEqualInputs(double vppIn = 1.5);
 // Breakthrough Vpp with vppIn (261 Hz) on one input (0 = A, 1 = B) and nothing on the other.
 double ringBreakthroughVpp(int input, double vppIn = 1.5, double tolerancePct = 0.0, unsigned seed = 1);
 
+// --- stage 5: envelope shaper and spring reverb ---
+// Envelope alone at 48 kHz, knobs Attack/On/Decay/Off as on the panel (0..10).
+// Repetition rate (Hz) of the free-running trapezoid with every knob at 0.
+double envFreeRunHz();
+// Peak-to-peak of the trapezoid while it free-runs (volts).
+double envTrapezoidVpp();
+// Seconds the trapezoid stays above half: pressed once with Off 10 (recycled = false), or the
+// first cycle of an envelope that starts by itself (recycled = true), On knob at 10.
+double envOnSeconds(bool recycled, double tolerancePct = 0.0, unsigned seed = 1);
+// Press with Attack 0, On 0; seconds of the decay slope and seconds from its end to the next
+// attack (-1 if none within horizonSec). cvColumnVolts: voltage on the Decay column.
+struct EnvDecay { double seconds; double recycleAfter; };
+EnvDecay envDecay(double decayKnob, double offKnob, double cvColumnVolts = 0.0, double tolerancePct = 0.0,
+                  unsigned seed = 1, double horizonSec = 40.0);
+// Linear modulator with 1.5 Vpp (at the row) on the input column: output Vpp when the envelope is
+// at rest (mV) and the gain output/input when it is held at full.
+double envBreakthroughMv(double tolerancePct = 0.0, unsigned seed = 1);
+double envPressedGain();
+// Spring reverb alone, at the core rate (192 kHz). Gain of a 1 kHz sine, Mix knob given.
+double reverbDryGain(double mixKnob);
+// Level (dB) of the tail 0.2..0.5 s after a 0.1 s burst of 1 kHz (1 V peak) relative to the input RMS.
+double reverbTailDb(double mixKnob, double mixCvRowVolts = 0.0);
+// Decay time to -60 dB (2 x the time to -30 dB) of a noise burst at Mix 10 (s).
+double reverbDecaySeconds();
+// |positive peak + negative peak| / peak-to-peak (%) of a 12 Vpp sine through the reverb at Mix 10.
+double reverbClipAsymmetryPct();
+
 std::vector<Row> factoryTable();
 
 }  // namespace monza::measure

@@ -1,11 +1,13 @@
 #pragma once
 // The sound engine: everything between the host's audio and the host's output, in volts.
 // Contents: pin matrix, output channels, meter, input amplifiers, joystick (stage 2),
-// oscillators and noise (stage 3), filter/oscillator and ring modulator (stage 4).
+// oscillators and noise (stage 3), filter/oscillator and ring modulator (stage 4),
+// envelope shaper and spring reverb (stage 5).
 // Modules not yet modelled present a silent source (0 V behind 300 ohm) on their rows.
 #include <cstdint>
 #include <functional>
 
+#include "monza/envelope.h"
 #include "monza/filter.h"
 #include "monza/input_amp.h"
 #include "monza/matrix.h"
@@ -14,6 +16,7 @@
 #include "monza/meter.h"
 #include "monza/output_channel.h"
 #include "monza/ring_mod.h"
+#include "monza/spring_reverb.h"
 #include "monza/oversampler.h"
 #include "monza/tolerance.h"
 
@@ -38,6 +41,13 @@ struct EngineParams {
   float filterFreq = 5.0f, filterResponse = 0.0f, filterLevel = 0.0f;
   bool filterSlew = true;
   float ringLevel = 0.0f;                   // ring modulator output level 0..10
+  // Envelope shaper: Attack, On, Decay, Off knobs 0..10; level pots of the signal (row 12) and
+  // of the trapezoid (row 11); Attack button (held = pressed). Off 10 never recycles.
+  float envAttack = 1.0f, envOn = 3.0f, envDecay = 5.0f, envOff = 10.0f;
+  float envSignalLevel = 0.0f, envTrapezoidLevel = 0.0f;
+  bool envTrigger = false;
+  // Spring reverb: Mix knob (reverb starts to rise at 2) and Level (row 14).
+  float reverbMix = 0.0f, reverbLevel = 0.0f;
   float joyX = 0.0f, joyY = 0.0f;           // -1..1
   float joyRangeX = 10.0f, joyRangeY = 10.0f;
   bool meterControl = false;
@@ -58,12 +68,14 @@ class Engine {
   static constexpr double kPanelPotOhms = 5000.0;     // wave level pots VR13..VR21, VR26 (5K log)
 
   // Waves that can drive a matrix row.
-  enum Wave { WO1Sine, WO1Ramp, WO2Pulse, WO2Tri, WO3Square, WO3Tri, WNoise, WFilter, WRing, kWaves };
+  enum Wave { WO1Sine, WO1Ramp, WO2Pulse, WO2Tri, WO3Square, WO3Tri, WNoise, WFilter, WRing, WTrap, WEnvSig, WReverb, kWaves };
 
   Engine();
   void prepare(double hostRate);
   void reset();
   void setParams(const EngineParams& p);
+  // Keyboard trigger of the envelope (stage 6): ORed with the Attack button.
+  void setExternalGate(bool on) { extGate_ = on; }
   const EngineParams& params() const { return params_; }
 
   void setPin(int r, int c, PinType t) { matrix_.setPin(r, c, t); }
@@ -89,6 +101,7 @@ class Engine {
   float lastAmp(int ch) const { return amp_[ch]; }
   const Vco& osc(int i) const { return osc_[i]; }
   const Filter& filter() const { return filter_; }
+  const Envelope& envelope() const { return env_; }
   float lastWave(int w) const { return wave_[w]; }
   float lastColumn(int c) const { return vcol_[c]; }
   float lastRow(int r) const { return vth_[r]; }
@@ -108,8 +121,12 @@ class Engine {
   Noise noise_;
   Filter filter_;
   RingMod ring_;
+  Envelope env_;
+  SpringReverb reverb_;
+  bool extGate_ = false;
   Smoother sOscDial_[3], sOscShape_[3], sWaveLevel_[6], sNoiseColour_, sNoiseLevel_;
   Smoother sFiltFreq_, sFiltResp_, sFiltLevel_, sRingLevel_;
+  Smoother sEnv_[4], sEnvSigLevel_, sEnvTrapLevel_, sRevMix_, sRevLevel_;
   float wave_[kWaves] = {};
   double waveWiper_[kWaves] = {};
   // Per row: up to two waves feeding it, with their Thevenin coefficients.

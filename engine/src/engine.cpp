@@ -26,6 +26,8 @@ void Engine::prepare(double hostRate) {
   noise_.prepare(coreRate_, seed_);
   filter_.prepare(coreRate_);
   ring_.prepare(coreRate_);
+  env_.prepare(coreRate_);
+  reverb_.prepare(coreRate_);
   for (auto& h : fbHp_) h.setCutoff(kFeedbackHz, coreRate_);
   const double ctlRate = hostRate / kControlBlockHost;
   for (int i = 0; i < 2; ++i) {
@@ -42,6 +44,11 @@ void Engine::prepare(double hostRate) {
   sFiltResp_.setTime(kKnobSmoothSec, ctlRate);
   sFiltLevel_.setTime(kKnobSmoothSec, ctlRate);
   sRingLevel_.setTime(kKnobSmoothSec, ctlRate);
+  for (auto& s : sEnv_) s.setTime(kKnobSmoothSec, ctlRate);
+  sEnvSigLevel_.setTime(kKnobSmoothSec, ctlRate);
+  sEnvTrapLevel_.setTime(kKnobSmoothSec, ctlRate);
+  sRevMix_.setTime(kKnobSmoothSec, ctlRate);
+  sRevLevel_.setTime(kKnobSmoothSec, ctlRate);
   sJoyX_.setTime(kKnobSmoothSec, ctlRate);
   sJoyY_.setTime(kKnobSmoothSec, ctlRate);
   sRangeX_.setTime(kKnobSmoothSec, ctlRate);
@@ -57,6 +64,8 @@ void Engine::reset() {
   noise_.prepare(coreRate_, seed_);
   filter_.reset();
   ring_.reset();
+  env_.reset();
+  reverb_.reset();
   for (float& w : wave_) w = 0.0f;
   for (auto& h : fbHp_) h.reset();
   upL_.reset(); upR_.reset(); downL_.reset(); downR_.reset();
@@ -84,6 +93,8 @@ void Engine::setParams(const EngineParams& p) {
   for (auto& o : osc_) o.setTolerance(tol_);
   filter_.setTolerance(tol_);
   ring_.setTolerance(tol_);
+  env_.setTolerance(tol_);
+  reverb_.setTolerance(tol_);
   in_[0].setMic(p.inMic[0]);
   in_[1].setMic(p.inMic[1]);
   meter_.setControlMode(p.meterControl);
@@ -112,6 +123,9 @@ void Engine::updateControls(int nCore) {
     sNoiseColour_.reset(p.noiseColour); sNoiseLevel_.reset(p.noiseLevel);
     sFiltFreq_.reset(p.filterFreq); sFiltResp_.reset(p.filterResponse);
     sFiltLevel_.reset(p.filterLevel); sRingLevel_.reset(p.ringLevel);
+    sEnv_[0].reset(p.envAttack); sEnv_[1].reset(p.envOn); sEnv_[2].reset(p.envDecay); sEnv_[3].reset(p.envOff);
+    sEnvSigLevel_.reset(p.envSignalLevel); sEnvTrapLevel_.reset(p.envTrapezoidLevel);
+    sRevMix_.reset(p.reverbMix); sRevLevel_.reset(p.reverbLevel);
     sJoyX_.reset(p.joyX); sJoyY_.reset(p.joyY);
     sRangeX_.reset(p.joyRangeX); sRangeY_.reset(p.joyRangeY);
     smoothersPrimed_ = true;
@@ -134,6 +148,12 @@ void Engine::updateControls(int nCore) {
   filter_.setControls(sFiltFreq_.next(p.filterFreq), sFiltResp_.next(p.filterResponse), p.filterSlew, nCore);
   waveWiper_[WFilter] = logTaper(sFiltLevel_.next(p.filterLevel) / 10.0);  // VR1 5K log
   waveWiper_[WRing] = logTaper(sRingLevel_.next(p.ringLevel) / 10.0);      // VR6 5K log
+  env_.setControls(sEnv_[0].next(p.envAttack), sEnv_[1].next(p.envOn), sEnv_[2].next(p.envDecay), sEnv_[3].next(p.envOff));
+  env_.setGate(p.envTrigger || extGate_);
+  waveWiper_[WEnvSig] = logTaper(sEnvSigLevel_.next(p.envSignalLevel) / 10.0);   // VR11 5K log
+  waveWiper_[WTrap] = logTaper(sEnvTrapLevel_.next(p.envTrapezoidLevel) / 10.0); // VR12 5K log
+  reverb_.setMix(sRevMix_.next(p.reverbMix));                                    // VR5 10K lin
+  waveWiper_[WReverb] = logTaper(sRevLevel_.next(p.reverbLevel) / 10.0);         // VR4 5K log
 
   // Pan network: ramp the coefficients across the control block.
   const PanCoefficients target = solvePanNetwork(sPan_[0].next(p.outPan[0]), sPan_[1].next(p.outPan[1]));
@@ -183,6 +203,9 @@ void Engine::updateControls(int nCore) {
       case RowSrc::Noise: single(WNoise); break;
       case RowSrc::Filter: single(WFilter); break;
       case RowSrc::Ring: single(WRing); break;
+      case RowSrc::Trapezoid: single(WTrap); break;
+      case RowSrc::EnvSignal: single(WEnvSig); break;
+      case RowSrc::Reverb: single(WReverb); break;
       default: break;
     }
     if (testSrc_[r]) {
@@ -218,6 +241,9 @@ void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
   wave_[WNoise] = noise_.process();
   wave_[WFilter] = filter_.process(colPrev(ColDst::FilterIn), colPrev(ColDst::FilterCV));
   wave_[WRing] = ring_.process(colPrev(ColDst::RingA), colPrev(ColDst::RingB));
+  wave_[WTrap] = env_.process(colPrev(ColDst::DecayCV));
+  wave_[WEnvSig] = env_.modulate(colPrev(ColDst::EnvIn));
+  wave_[WReverb] = reverb_.process(colPrev(ColDst::ReverbIn), colPrev(ColDst::ReverbMixCV));
 
   // 1. Row sources (EMF behind the resistance set in updateControls).
   float src[static_cast<int>(RowSrc::Count)] = {};

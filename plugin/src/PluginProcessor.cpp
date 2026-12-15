@@ -62,6 +62,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout
   l.add(knob("filter_level", "Filter level", 0.0f));
   l.add(std::make_unique<APB>(juce::ParameterID{"filter_slew", 1}, "Filter CV slew (original)", true));
   l.add(knob("ring_level", "Ring modulator level", 0.0f));
+  l.add(knob("env_attack", "Envelope attack", 1.0f));
+  l.add(knob("env_on", "Envelope on", 3.0f));
+  l.add(knob("env_decay", "Envelope decay", 5.0f));
+  l.add(knob("env_off", "Envelope off (10 = no recycling)", 10.0f));
+  l.add(knob("env_signal_level", "Envelope signal level", 0.0f));
+  l.add(knob("env_trapezoid_level", "Envelope trapezoid level", 0.0f));
+  l.add(std::make_unique<APB>(juce::ParameterID{"env_trigger", 1}, "Envelope attack (button, hold)", false));
+  l.add(knob("reverb_mix", "Reverb mix (starts at 2)", 0.0f));
+  l.add(knob("reverb_level", "Reverb level", 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"osc3_leak", 1}, "Osc 3 leak into Osc 2 (defect)",
                               Range(0.0f, 1.0f, 0.01f), 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_x", 1}, "Joystick X", Range(-1.0f, 1.0f, 0.001f), 0.0f));
@@ -112,6 +121,15 @@ monza::EngineParams MonzaProcessor::readParams() const {
   p.filterLevel = value(apvts, "filter_level");
   p.filterSlew = value(apvts, "filter_slew") > 0.5f;
   p.ringLevel = value(apvts, "ring_level");
+  p.envAttack = value(apvts, "env_attack");
+  p.envOn = value(apvts, "env_on");
+  p.envDecay = value(apvts, "env_decay");
+  p.envOff = value(apvts, "env_off");
+  p.envSignalLevel = value(apvts, "env_signal_level");
+  p.envTrapezoidLevel = value(apvts, "env_trapezoid_level");
+  p.envTrigger = value(apvts, "env_trigger") > 0.5f;
+  p.reverbMix = value(apvts, "reverb_mix");
+  p.reverbLevel = value(apvts, "reverb_level");
   p.joyX = value(apvts, "joy_x");
   p.joyY = value(apvts, "joy_y");
   p.joyRangeX = value(apvts, "joy_range_x");

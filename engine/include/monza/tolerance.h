@@ -41,6 +41,8 @@ constexpr uint64_t kOsc = 0x30000;          // + osc*16 + item (see vco.cpp)
 constexpr uint64_t kNoise = 0x31000;        // + item
 constexpr uint64_t kFilter = 0x32000;       // + item (see filter.cpp)
 constexpr uint64_t kRing = 0x33000;         // + item (see ring_mod.cpp)
+constexpr uint64_t kEnvelope = 0x34000;     // + item (see envelope.cpp)
+constexpr uint64_t kReverb = 0x35000;       // + item (see spring_reverb.cpp)
 }  // namespace tolkey
 
 }  // namespace monza

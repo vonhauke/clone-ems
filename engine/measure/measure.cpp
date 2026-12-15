@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "monza/engine.h"
+#include "monza/envelope.h"
+#include "monza/spring_reverb.h"
 #include "monza/filter.h"
 #include "monza/input_amp.h"
 #include "monza/ring_mod.h"
@@ -517,6 +519,178 @@ double ringBreakthroughVpp(int input, double vppIn, double tolPct, unsigned seed
   return vpp(y, y.size() / 2);
 }
 
+// --- stage 5 ---
+namespace {
+constexpr double kEnvFs = 48000.0;
+
+struct EnvRig {
+  Envelope e;
+  EnvRig(float a, float on, float dec, float off, unsigned seed = 0, double tolPct = 0.0) {
+    if (seed != 0) {
+      Tolerance t;
+      t.setSeed(seed);
+      t.setAmount(static_cast<float>(tolPct / 100.0));
+      e.setTolerance(t);
+    }
+    e.prepare(kEnvFs);
+    e.setControls(a, on, dec, off);
+  }
+  float step(float cv = 0.0f) { return e.process(cv); }
+  void press(double seconds) {
+    e.setGate(true);
+    const int n = static_cast<int>(seconds * kEnvFs);
+    for (int i = 0; i < n; ++i) step();
+    e.setGate(false);
+  }
+};
+
+struct Lcg {
+  uint32_t s = 12345u;
+  float next() { s = s * 1664525u + 1013904223u; return static_cast<float>(s >> 8) / 8388608.0f - 1.0f; }
+};
+
+double rmsRange(const std::vector<float>& x, double from, double to, double fs) {
+  const size_t a = static_cast<size_t>(from * fs), b = std::min(x.size(), static_cast<size_t>(to * fs));
+  double s = 0.0;
+  for (size_t i = a; i < b; ++i) s += static_cast<double>(x[i]) * x[i];
+  return std::sqrt(s / std::max<size_t>(b - a, 1));
+}
+}  // namespace
+
+double envFreeRunHz() {
+  EnvRig g(0, 0, 0, 0);
+  int edges = 0;
+  Envelope::Phase prev = g.e.phase();
+  const int n = static_cast<int>(2.0 * kEnvFs);
+  for (int i = 0; i < n; ++i) {
+    g.step();
+    if (i > 4800 && g.e.phase() == Envelope::Phase::Attack && prev != Envelope::Phase::Attack) ++edges;
+    prev = g.e.phase();
+  }
+  return edges / (2.0 - 0.1);
+}
+
+double envTrapezoidVpp() {
+  EnvRig g(0, 0, 0, 0);
+  float lo = 1e9f, hi = -1e9f;
+  const int n = static_cast<int>(0.5 * kEnvFs);
+  for (int i = 0; i < n; ++i) {
+    const float v = g.step();
+    if (i > 4800) { lo = std::min(lo, v); hi = std::max(hi, v); }
+  }
+  return hi - lo;
+}
+
+double envOnSeconds(bool recycled, double tolPct, unsigned seed) {
+  EnvRig g(0, 10, 0, recycled ? 0.0f : 10.0f, seed, tolPct);
+  if (!recycled) g.press(0.005);
+  long above = 0;
+  bool seen = false;
+  const long limit = static_cast<long>(30.0 * kEnvFs);
+  for (long i = 0; i < limit; ++i) {
+    g.step();
+    if (g.e.position() > 0.5f) { ++above; seen = true; }
+    else if (seen) break;
+  }
+  return above / kEnvFs;
+}
+
+EnvDecay envDecay(double decayKnob, double offKnob, double cv, double tolPct, unsigned seed, double horizonSec) {
+  EnvRig g(0, 0, static_cast<float>(decayKnob), static_cast<float>(offKnob), seed, tolPct);
+  g.press(0.005);
+  const float cvv = static_cast<float>(cv);
+  long guard = static_cast<long>(2.0 * kEnvFs);
+  while (g.e.phase() != Envelope::Phase::Decay && guard-- > 0) g.step(cvv);
+  long d = 0;
+  while (g.e.phase() == Envelope::Phase::Decay && d < static_cast<long>(700.0 * kEnvFs)) { g.step(cvv); ++d; }
+  long w = 0;
+  const long wmax = static_cast<long>(horizonSec * kEnvFs);
+  bool rec = false;
+  while (w < wmax) {
+    g.step(cvv);
+    ++w;
+    if (g.e.phase() == Envelope::Phase::Attack) { rec = true; break; }
+  }
+  return {d / kEnvFs, rec ? w / kEnvFs : -1.0};
+}
+
+double envBreakthroughMv(double tolPct, unsigned seed) {
+  EnvRig g(0, 0, 0, 10, seed, tolPct);   // at rest, no recycling
+  g.step();
+  const double a = 0.75 * kPinReference;  // 1.5 Vpp at the row, through the 2k7 pin
+  float lo = 1e9f, hi = -1e9f;
+  for (int i = 0; i < 4800; ++i) {
+    const float y = g.e.modulate(static_cast<float>(a * std::sin(2.0 * kPi * 261.0 * i / kEnvFs)));
+    lo = std::min(lo, y); hi = std::max(hi, y);
+  }
+  return (hi - lo) * 1000.0;
+}
+
+double envPressedGain() {
+  EnvRig g(0, 10, 0, 10);
+  g.e.setGate(true);
+  for (int i = 0; i < 4800; ++i) g.step();
+  const double a = 0.75 * kPinReference;
+  float lo = 1e9f, hi = -1e9f;
+  for (int i = 0; i < 4800; ++i) {
+    const float y = g.e.modulate(static_cast<float>(a * std::sin(2.0 * kPi * 261.0 * i / kEnvFs)));
+    lo = std::min(lo, y); hi = std::max(hi, y);
+  }
+  return (hi - lo) / 1.5;
+}
+
+namespace {
+std::vector<float> reverbRun(double mixKnob, double cvRow, double burstSec, double totalSec, bool noise, double amp) {
+  const double fs = kHost * 4.0;
+  SpringReverb r;
+  r.prepare(fs);
+  r.setMix(static_cast<float>(mixKnob));
+  const float cv = static_cast<float>(cvRow * kPinReference);
+  const size_t n = static_cast<size_t>(totalSec * fs), nb = static_cast<size_t>(burstSec * fs);
+  std::vector<float> y(n);
+  Lcg rng;
+  for (size_t i = 0; i < n; ++i) {
+    float x = 0.0f;
+    if (i < nb) x = noise ? static_cast<float>(amp) * rng.next()
+                          : static_cast<float>(amp * std::sin(2.0 * kPi * 1000.0 * i / fs));
+    y[i] = r.process(x, cv);
+  }
+  return y;
+}
+}  // namespace
+
+double reverbDryGain(double mixKnob) {
+  const double fs = kHost * 4.0;
+  const auto y = reverbRun(mixKnob, 0.0, 0.3, 0.3, false, 0.5);
+  return goertzelAmp(y, static_cast<size_t>(0.1 * fs), 1000.0, fs) / 0.5;
+}
+
+double reverbTailDb(double mixKnob, double mixCvRowVolts) {
+  const double fs = kHost * 4.0;
+  const auto y = reverbRun(mixKnob, mixCvRowVolts, 0.1, 0.5, false, 1.0);
+  const double input = 1.0 / std::sqrt(2.0);   // RMS of the 1 V burst going in
+  const double tail = rmsRange(y, 0.2, 0.5, fs);
+  return 20.0 * std::log10(std::max(tail, 1e-9) / input);
+}
+
+double reverbDecaySeconds() {
+  const double fs = kHost * 4.0;
+  const auto y = reverbRun(10.0, 0.0, 0.05, 8.0, true, 1.0);
+  const double ref = rmsRange(y, 0.15, 0.2, fs);
+  for (double t = 0.25; t < 7.9; t += 0.05) {
+    if (rmsRange(y, t, t + 0.05, fs) < ref * std::pow(10.0, -30.0 / 20.0)) return 2.0 * (t - 0.15);
+  }
+  return 16.0;
+}
+
+double reverbClipAsymmetryPct() {
+  const double fs = kHost * 4.0;
+  const auto y = reverbRun(10.0, 0.0, 0.6, 0.6, false, 6.0);
+  float lo = 1e9f, hi = -1e9f;
+  for (size_t i = static_cast<size_t>(0.4 * fs); i < y.size(); ++i) { lo = std::min(lo, y[i]); hi = std::max(hi, y[i]); }
+  return 100.0 * std::abs(hi + lo) / (hi - lo);
+}
+
 std::vector<Row> factoryTable() {
   std::vector<Row> t;
   const char* sm = "EMS SM.pdf, Output Channels";
@@ -600,6 +774,45 @@ std::vector<Row> factoryTable() {
   for (unsigned s = 1; s <= 20; ++s)
     for (int in = 0; in < 2; ++in) worstLeak = std::max(worstLeak, ringBreakthroughVpp(in, 1.5, 100.0, s));
   t.push_back({"Anel", "Vazamento: pior de 20 unidades (tolerância 100 %)", "≤ 10 mVpp", sr, worstLeak * 1000.0, "mVpp", 0.0, 10.0});
+
+  // Stage 5: envelope shaper and spring reverb.
+  const char* se = "EMS SM.pdf p.16 (Envelope Shaper)";
+  t.push_back({"Envelope", "Todos os botões em 0: repetição do trapézio", "~65 Hz (90 % do máximo; PR12)", se + std::string("; checklist do Cloney"), envFreeRunHz(), "Hz", 58.0, 72.0});
+  t.push_back({"Envelope", "Trapézio: excursão", "−3 V (ligado) a +3 V (desligado)", "Handbook; manual do VCS3", envTrapezoidVpp(), "Vpp", 5.8, 6.2});
+  t.push_back({"Envelope", "On 10, Attack apertado uma vez: tempo ligado", "≈ 5 s (mínimo absoluto 4 s)", se, envOnSeconds(false), "s", 4.0, 6.0});
+  t.push_back({"Envelope", "On 10, reciclando sozinho: tempo ligado", "2,5 s (mínimo da especificação)", se, envOnSeconds(true), "s", 2.4, 3.0});
+  const auto d10 = envDecay(10.0, 5.0);
+  t.push_back({"Envelope", "Decay 10: duração da descida", "> 15 s", se, d10.seconds, "s", 15.0, 40.0});
+  t.push_back({"Envelope", "Decay 10, Off 5: recicla sozinho ao fim (espera até o novo ataque)", "recicla", se, d10.recycleAfter, "s", 0.01, 5.0});
+  t.push_back({"Envelope", "Off 7: não recicla (espera 40 s depois da descida)", "não recicla", se, envDecay(0.0, 7.0).recycleAfter, "s (−1 = nunca)", -1.0, -1.0});
+  t.push_back({"Envelope", "Off 10: não recicla", "não recicla", se, envDecay(0.0, 10.0).recycleAfter, "s (−1 = nunca)", -1.0, -1.0});
+  t.push_back({"Envelope", "Off 0: tempo até o novo ataque", "10 ms (mínimo da especificação)", "Handbook", envDecay(0.0, 0.0).recycleAfter * 1000.0, "ms", 8.0, 12.0});
+  t.push_back({"Envelope", "Decay: +0,4 V no CV (incluindo o pino) multiplica o tempo por", "2 (0,4 V/oit)", "SOS; Handbook",
+               envDecay(7.0, 10.0, 0.4 * kPinReference, 0.0, 1, 1.0).seconds / envDecay(7.0, 10.0, 0.0, 0.0, 1, 1.0).seconds, "×", 1.9, 2.1});
+  t.push_back({"Envelope", "Vazamento do modulador em repouso, 1,5 Vpp na entrada", "≤ 5 mVpp", se, envBreakthroughMv(), "mVpp", 0.0, 5.0});
+  t.push_back({"Envelope", "Com Attack apertado: saída ÷ entrada", "≥ 1", se, envPressedGain(), "×", 1.0, 2.5});
+  double worstOn = 1e9, worstDecay = 1e9, anyRecycle = -1.0, worstLeak = 0.0;
+  for (unsigned s = 1; s <= 20; ++s) {
+    worstOn = std::min(worstOn, envOnSeconds(false, 100.0, s));
+    worstDecay = std::min(worstDecay, envDecay(10.0, 10.0, 0.0, 100.0, s, 0.1).seconds);
+    const double r7 = envDecay(0.0, 7.0, 0.0, 100.0, s, 15.0).recycleAfter;
+    if (r7 >= 0.0) anyRecycle = r7;
+    worstLeak = std::max(worstLeak, envBreakthroughMv(100.0, s));
+  }
+  t.push_back({"Envelope", "On 10 pressionado: pior de 20 unidades (tolerância 100 %)", "≥ 4 s", se, worstOn, "s", 4.0, 7.0});
+  t.push_back({"Envelope", "Decay 10: pior de 20 unidades (tolerância 100 %)", "> 15 s", se, worstDecay, "s", 15.0, 40.0});
+  t.push_back({"Envelope", "Off 7: alguma das 20 unidades recicla? (tolerância 100 %)", "nenhuma", se, anyRecycle, "s (−1 = nenhuma)", -1.0, -1.0});
+  t.push_back({"Envelope", "Vazamento: pior de 20 unidades (tolerância 100 %)", "≤ 5 mVpp", se, worstLeak, "mVpp", 0.0, 5.0});
+
+  const char* sv = "EMS SM.pdf p.13 (Reverberation)";
+  t.push_back({"Reverb", "Mix 0: ganho de um seno de 1 kHz (seco)", "seco", sv, reverbDryGain(0.0), "×", 0.98, 1.02});
+  t.push_back({"Reverb", "Mix 2: cauda 0,2–0,5 s depois de uma rajada", "ainda seco (PR3)", sv, reverbTailDb(2.0), "dB", -400.0, -80.0});
+  const double tail10 = reverbTailDb(10.0), tail6 = reverbTailDb(6.0);
+  t.push_back({"Reverb", "Mix 10: cauda relativa à rajada", "reverberação audível", sv, tail10, "dB", -40.0, -3.0});
+  t.push_back({"Reverb", "Mix 10 menos Mix 6 (crescente a partir de 2)", "+6 dB (mistura linear)", sv, tail10 - tail6, "dB", 5.5, 6.5});
+  t.push_back({"Reverb", "Mix 2 com +1,5 V no CV de mix: cauda menos a do Mix 10", "−8,5 dB (−2 V = 0 %, +2 V = 100 %)", "Handbook", reverbTailDb(2.0, 1.5) - tail10, "dB", -9.2, -7.8});
+  t.push_back({"Reverb", "Decaimento da cauda (−60 dB)", "até ~2 s", "SOS", reverbDecaySeconds(), "s", 0.6, 3.5});
+  t.push_back({"Reverb", "Ceifa com 12 Vpp na entrada: assimetria", "simétrica", sv, reverbClipAsymmetryPct(), "%", 0.0, 10.0});
   return t;
 }
 
