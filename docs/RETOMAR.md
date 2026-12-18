@@ -45,8 +45,8 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 2 | Matriz, canais de saída, medidor, entradas, joystick | **Pronta**, confirmada por escuta |
 | 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
 | 4 | Filtro e modulador em anel (**Opus**) | **Pronta e confirmada por escuta** (57/57 alvos; VCS3 e AKS, 14–15/12) |
-| 5 | Envelope (trapézio) e reverb de mola | **Pronta no CI** (80/80 alvos). Falta a escuta |
-| 6 | Entradas externas (sidechain), CV, MIDI | |
+| 5 | Envelope (trapézio) e reverb de mola | **Pronta e confirmada por escuta** (80/80 alvos; VCS3 e AKS, 16–18/12) |
+| 6 | Entradas externas (sidechain), CV, MIDI (**Sonnet**, pelo plano) | Próxima |
 | 7 | KS: teclado de 30 notas e sequenciador | |
 | 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | |
 | 9 | Presets, ajuste fino, otimização de CPU | |
@@ -90,7 +90,7 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - Último CI (commit `4eb8438`): engine e macOS verdes; **80 de 80** alvos de fábrica passam (`docs/medicoes.md`), 23 deles do envelope e do reverb. (O Windows ainda rodava quando isto foi escrito.)
 - **Envelope (`Envelope`)** e **reverb (`SpringReverb`)** novos. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 5".
 - Parâmetros novos: Envelope attack / on / decay / off (padrões 1, 3, 5 e 10), Envelope signal level (linha 12), Envelope trapezoid level (linha 11), Envelope attack (botão, liga/desliga: ligado = apertado), Reverb mix (começa a subir em 2), Reverb level (linha 14). As linhas 11, 12 e 14 da matriz passaram a ter fonte.
-- **Escuta da etapa 5 concluída (16 a 18/12, VCS3 e AKS): todos os testes bateram.** Os testes 1 a 8 do roteiro abaixo passaram; Pedro relatou "tudo certinho" sem prints dos testes 1, 2, 4, 6, 7 e 8. **Aberto:** ele não descreveu como soa a mola (brilho, densidade, realismo); perguntar na próxima sessão e ajustar as constantes de `spring_reverb.h` se ele quiser. O botão Attack é um liga/desliga: **ligar = apertar**, e precisa ficar On para o envelope abrir; o plugin ainda não lê MIDI (etapa 6). Valores reais do plugin ao abrir: Osc 1/2/3 frequency 5, Output levels 0, Joystick range X e Y 10.
+- **Escuta da etapa 5 concluída (16 a 18/12, VCS3 e AKS): todos os testes bateram.** Os testes 1 a 8 do roteiro abaixo passaram; Pedro relatou "tudo certinho" sem prints dos testes 1, 2, 4, 6, 7 e 8. **Mola:** em 17/12 Pedro achou a mola "fraquinha" (cansado, sem referência); em 18/12, ouvindo com fone profissional e atenção, confirmou que **está tudo certo**, então as constantes de `spring_reverb.h` ficam como estão (proposta de +6 dB, mais densidade e mais brilho foi descartada). O botão Attack é um liga/desliga: **ligar = apertar**, e precisa ficar On para o envelope abrir; o plugin ainda não lê MIDI (etapa 6). Valores reais do plugin ao abrir: Osc 1/2/3 frequency 5, Output levels 0, Joystick range X e Y 10.
   1. **Envelope como volume:** Osc 1 sine level 10. Linha 3 (Osc 1) × coluna D (Env in); linha 12 (Env sig) × colunas A e C; Envelope signal level 10. Em Envelope: Attack 2, On 3, Decay 5, Off 10. Ligar o botão: o som sobe em ~7 ms e fica em cheio. Desligar: segura ~0,17 s e some em ~1,6 s. Ligar e desligar logo em seguida dá um "toc" curto com cauda. Sem apertar nada o som é quase mudo.
   2. **Re-disparo:** com o patch do teste 1, desligar o botão (a descida começa) e ligar de novo no meio: o som volta a subir **a partir do nível em que estava**, sem voltar a zero.
   3. **Trapézio como CV:** tirar os pinos da linha 12. Osc 1 sine level 10; linha 3 × coluna A; linha 11 (Trapezoid) × coluna I (Osc 1 f); Envelope trapezoid level 5. Parado, o Tuner mostra ~500 Hz (trapézio em +3 V). Ligar o botão: a nota cai para ~140 Hz em ~7 ms. Desligar: sobe de volta em ~1,6 s.
@@ -140,7 +140,7 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
-1. Perguntar a Pedro como soa a mola e ajustar se preciso; depois medir aliasing e CPU do filtro no CI e começar a etapa 6 (entradas externas, joystick, CV, MIDI, gatilho do teclado via `Engine::setExternalGate`).
+1. Medir aliasing e CPU do filtro no CI e começar a etapa 6 (entradas externas, joystick, CV, MIDI, gatilho do teclado via `Engine::setExternalGate`).
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
 3. Etapa 6 (entradas externas, joystick, CV, MIDI). Sonnet. O gatilho do envelope pelo teclado/MIDI já tem gancho: `Engine::setExternalGate(bool)`.
 4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU, polaridade normal do trapézio como opção.
