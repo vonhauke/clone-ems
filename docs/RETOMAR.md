@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-15, com a etapa 5 pronta no CI (falta a escuta). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-18, com a etapa 5 confirmada por escuta. Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -86,11 +86,11 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Matriz, layout Synthi/Mk2 (padrão).** Linhas: 1 Out 1, 2 Out 2, 3 Osc 1, 4 Osc 2, 5 Osc 3 quadrada, 6 Osc 3 triângulo, 7 Ruído, 8 In 1, 9 In 2, 10 Filtro, 11 Trapézio, 12 Sinal do envelope, 13 Anel, 14 Reverb, 15 Stick X, 16 Stick Y. Colunas: A Out 1, B Medidor, C Out 2, D Entrada do envelope, E Anel A, F Anel B, G Entrada do reverb, H Entrada do filtro, I Osc 1 f, J Osc 2 f, K Osc 3 f, L Decay, M Mix do reverb, N Filtro f, O Nível Out 1, P Nível Out 2. Envelope e reverb agora têm fonte (etapa 5).
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
-## 8. Estado atual (etapa 5 pronta no CI, falta a escuta; etapas 1 a 4 confirmadas por escuta)
+## 8. Estado atual (etapas 1 a 5 confirmadas por escuta)
 - Último CI (commit `4eb8438`): engine e macOS verdes; **80 de 80** alvos de fábrica passam (`docs/medicoes.md`), 23 deles do envelope e do reverb. (O Windows ainda rodava quando isto foi escrito.)
 - **Envelope (`Envelope`)** e **reverb (`SpringReverb`)** novos. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 5".
 - Parâmetros novos: Envelope attack / on / decay / off (padrões 1, 3, 5 e 10), Envelope signal level (linha 12), Envelope trapezoid level (linha 11), Envelope attack (botão, liga/desliga: ligado = apertado), Reverb mix (começa a subir em 2), Reverb level (linha 14). As linhas 11, 12 e 14 da matriz passaram a ter fonte.
-- **Escuta da etapa 5 em andamento** (16/12: feitos o trapézio como CV com botão On/Off e a repetição de 65 Hz, ambos OK no VCS3 e no AKS; **faltam os testes 1, 4, 6, 7 e 8**, principalmente o reverb). O botão Attack é um liga/desliga na janela e **precisa ficar On** para o envelope abrir; o plugin ainda não lê MIDI (etapa 6). Base de todos os testes: todos os controles em 0 e sem pinos, menos Output 1 level e Output 2 level em 5; Envelope attack 1, on 3, decay 5, off 10 (os padrões) e Osc 1 frequency 6, shape 5. O botão Attack é liga/desliga: **ligar = apertar, desligar = soltar**.
+- **Escuta da etapa 5 concluída (16 a 18/12, VCS3 e AKS): todos os testes bateram.** Os testes 1 a 8 do roteiro abaixo passaram; Pedro relatou "tudo certinho" sem prints dos testes 1, 2, 4, 6, 7 e 8. **Aberto:** ele não descreveu como soa a mola (brilho, densidade, realismo); perguntar na próxima sessão e ajustar as constantes de `spring_reverb.h` se ele quiser. O botão Attack é um liga/desliga: **ligar = apertar**, e precisa ficar On para o envelope abrir; o plugin ainda não lê MIDI (etapa 6). Valores reais do plugin ao abrir: Osc 1/2/3 frequency 5, Output levels 0, Joystick range X e Y 10.
   1. **Envelope como volume:** Osc 1 sine level 10. Linha 3 (Osc 1) × coluna D (Env in); linha 12 (Env sig) × colunas A e C; Envelope signal level 10. Em Envelope: Attack 2, On 3, Decay 5, Off 10. Ligar o botão: o som sobe em ~7 ms e fica em cheio. Desligar: segura ~0,17 s e some em ~1,6 s. Ligar e desligar logo em seguida dá um "toc" curto com cauda. Sem apertar nada o som é quase mudo.
   2. **Re-disparo:** com o patch do teste 1, desligar o botão (a descida começa) e ligar de novo no meio: o som volta a subir **a partir do nível em que estava**, sem voltar a zero.
   3. **Trapézio como CV:** tirar os pinos da linha 12. Osc 1 sine level 10; linha 3 × coluna A; linha 11 (Trapezoid) × coluna I (Osc 1 f); Envelope trapezoid level 5. Parado, o Tuner mostra ~500 Hz (trapézio em +3 V). Ligar o botão: a nota cai para ~140 Hz em ~7 ms. Desligar: sobe de volta em ~1,6 s.
@@ -140,7 +140,7 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
-1. Pedro ouve a etapa 5 (roteiro na seção 8) e responde. A mola é o ponto mais subjetivo: ajustar brilho, densidade e decaimento pelo que ele ouvir (constantes no topo de `spring_reverb.h`).
+1. Perguntar a Pedro como soa a mola e ajustar se preciso; depois medir aliasing e CPU do filtro no CI e começar a etapa 6 (entradas externas, joystick, CV, MIDI, gatilho do teclado via `Engine::setExternalGate`).
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
 3. Etapa 6 (entradas externas, joystick, CV, MIDI). Sonnet. O gatilho do envelope pelo teclado/MIDI já tem gancho: `Engine::setExternalGate(bool)`.
 4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU, polaridade normal do trapézio como opção.
