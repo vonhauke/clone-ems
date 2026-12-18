@@ -252,7 +252,7 @@ void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
   src[static_cast<int>(RowSrc::In1)] = static_cast<float>(in_[0].process(in1) * inWiper_[0]);
   src[static_cast<int>(RowSrc::In2)] = static_cast<float>(in_[1].process(in2) * inWiper_[1]);
   src[static_cast<int>(RowSrc::JoyX)] = joyV_[0];
-  src[static_cast<int>(RowSrc::JoyY)] = joyV_[1];
+  src[static_cast<int>(RowSrc::JoyY)] = joyV_[1] + midiPitchV_;
   for (int r = 0; r < kMatrixSize; ++r) {
     if (testSrc_[r]) { vth_[r] = testSrc_[r](t_); continue; }
     if (rowWave_[r][0] >= 0) {

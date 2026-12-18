@@ -47,6 +47,7 @@ class MonzaProcessor : public juce::AudioProcessor {
   juce::String matrixToString() const;
   void matrixFromString(const juce::String& s);
   monza::EngineParams readParams() const;
+  void handleMidi(const juce::MidiMessage& m);
 
   monza::Engine engine_;
   std::array<std::atomic<uint8_t>, 256> pins_{};
@@ -55,6 +56,9 @@ class MonzaProcessor : public juce::AudioProcessor {
   std::atomic<uint64_t> seed_{1};
   std::atomic<float> meter_{0.0f};
   uint64_t appliedSeed_ = 1;
+  // MIDI: last-note priority over the notes still held (pitch stays after release, like a keyboard CV).
+  std::array<int, 16> held_{};
+  int heldCount_ = 0;
   std::vector<float> scratch_;
   int scratchBlock_ = 0;
 

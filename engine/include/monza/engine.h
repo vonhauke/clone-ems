@@ -76,6 +76,12 @@ class Engine {
   void setParams(const EngineParams& p);
   // Keyboard trigger of the envelope (stage 6): ORed with the Attack button.
   void setExternalGate(bool on) { extGate_ = on; }
+  // MIDI pitch (stage 6): the note is added to the Stick Y row (16) as a control voltage.
+  // Middle C (note 60) is 0 V and one octave is the Osc 1 sensitivity (0.32 V) at the pin
+  // source, so through a white pin on an oscillator frequency column the pitch tracks 1 V/oct.
+  void setMidiNote(int note) {
+    midiPitchV_ = static_cast<float>((note - 60) / 12.0 * Vco::sensitivity(Vco::Kind::Osc1) / kPinReference);
+  }
   const EngineParams& params() const { return params_; }
 
   void setPin(int r, int c, PinType t) { matrix_.setPin(r, c, t); }
@@ -143,6 +149,7 @@ class Engine {
   PanCoefficients panCur_{}, panInc_{};
   double inWiper_[2] = {0.0, 0.0};
   float joyV_[2] = {0.0f, 0.0f};
+  float midiPitchV_ = 0.0f;
 
   OnePoleHP fbHp_[2];
   float amp_[2] = {0.0f, 0.0f};

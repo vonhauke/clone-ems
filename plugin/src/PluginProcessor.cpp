@@ -146,6 +146,9 @@ void MonzaProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   engine_.prepare(sampleRate);
   appliedVersion_ = 0;
   appliedSeed_ = seed_.load();
+  heldCount_ = 0;
+  engine_.setExternalGate(false);
+  engine_.setMidiNote(60);
   scratchBlock_ = std::max(64, samplesPerBlock);
   scratch_.assign(static_cast<size_t>(3 * scratchBlock_), 0.0f);
   setLatencySamples(monza::Engine::latencySamples());
@@ -157,10 +160,29 @@ bool MonzaProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
   return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
+void MonzaProcessor::handleMidi(const juce::MidiMessage& m) {
+  auto drop = [this](int note) {
+    int k = 0;
+    for (int i = 0; i < heldCount_; ++i) if (held_[static_cast<size_t>(i)] != note) held_[static_cast<size_t>(k++)] = held_[static_cast<size_t>(i)];
+    heldCount_ = k;
+  };
+  if (m.isNoteOn()) {
+    drop(m.getNoteNumber());
+    if (heldCount_ < static_cast<int>(held_.size())) held_[static_cast<size_t>(heldCount_++)] = m.getNoteNumber();
+    engine_.setMidiNote(m.getNoteNumber());
+    engine_.setExternalGate(true);
+  } else if (m.isNoteOff()) {
+    drop(m.getNoteNumber());
+    if (heldCount_ > 0) engine_.setMidiNote(held_[static_cast<size_t>(heldCount_ - 1)]);   // back to the previous held note
+    else engine_.setExternalGate(false);
+  } else if (m.isAllNotesOff() || m.isAllSoundOff()) {
+    heldCount_ = 0;
+    engine_.setExternalGate(false);
+  }
+}
+
 void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
   juce::ScopedNoDenormals noDenormals;
-  midi.clear();  // MIDI arrives in stage 6/7
-
   const uint32_t v = pinsVersion_.load(std::memory_order_acquire);
   if (v != appliedVersion_) {
     for (int r = 0; r < 16; ++r)
@@ -185,14 +207,20 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
   float* sL = scratch_.data();
   float* sR = sL + chunk;
   float* sOut = sR + chunk;
-  for (int done = 0; done < n; done += chunk) {
-    const int m = std::min(chunk, n - done);
+  auto ev = midi.begin();
+  for (int done = 0; done < n;) {
+    // MIDI: apply the events due now, and cut the chunk at the next one (sample-accurate).
+    while (ev != midi.end() && (*ev).samplePosition <= done) { handleMidi((*ev).getMessage()); ++ev; }
+    int m = std::min(chunk, n - done);
+    if (ev != midi.end()) m = std::min(m, std::max(1, (*ev).samplePosition - done));
     if (inL != nullptr) {
       std::copy(inL + done, inL + done + m, sL);
       std::copy(inR + done, inR + done + m, sR);
     }
     engine_.process(inL ? sL : nullptr, inL ? sR : nullptr, outL + done, outR ? outR + done : sOut, m);
+    done += m;
   }
+  midi.clear();   // this plugin does not produce MIDI
   for (int ch = out.getNumChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear(ch, 0, n);
   meter_.store(engine_.meterNeedle());
 }
