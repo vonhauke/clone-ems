@@ -139,26 +139,32 @@ TEST_CASE("engine: reverb row 14 carries the dry signal at Mix 0") {
   for (float v : l) REQUIRE(std::isfinite(v));
 }
 
-TEST_CASE("engine: MIDI note is a control voltage on row 16, middle C = 0 V, 1 V/oct at Osc 1") {
-  Engine e;
-  e.prepare(48000.0);
-  EngineParams p;
-  p.joyRangeY = 0.0f;
-  e.setParams(p);
-  e.setPin(15, 8, PinType::White);    // Stick Y (row 16) -> Osc 1 frequency (column I)
-  e.reset();
-  const int n = 4800;
-  std::vector<float> l(n), r(n);
-  e.setMidiNote(60);
-  e.process(nullptr, nullptr, l.data(), r.data(), n);
-  REQUIRE(e.lastColumn(8) == Approx(0.0f).margin(0.01f));
-  e.setMidiNote(72);                  // one octave up
-  e.process(nullptr, nullptr, l.data(), r.data(), n);
-  const float up = e.lastColumn(8);
-  REQUIRE(up == Approx(0.32f).margin(0.03f));   // one octave of Osc 1 through the pin
-  e.setMidiNote(48);                  // one octave down
-  e.process(nullptr, nullptr, l.data(), r.data(), n);
-  REQUIRE(e.lastColumn(8) == Approx(-up).margin(0.01f));
+TEST_CASE("engine: MIDI note is a control voltage on row 16, middle C = 0 V, 1 oct per octave at Osc 1") {
+  // Column voltage for one octave of Osc 1: sensitivity * kPinReference (octaves = colV / (sens * kPinReference)).
+  const double oneOct = 0.32 * kPinReference;
+  for (float range : {0.0f, 5.0f, 10.0f}) {          // the joystick range changes the source resistance of row 16
+    Engine e;
+    e.prepare(48000.0);
+    EngineParams p;
+    p.joyRangeY = range;
+    e.setParams(p);
+    e.setPin(15, 8, PinType::White);    // Stick Y (row 16) -> Osc 1 frequency (column I)
+    e.reset();
+    const int n = 4800;
+    std::vector<float> l(n), r(n);
+    e.setMidiNote(60);
+    e.process(nullptr, nullptr, l.data(), r.data(), n);
+    REQUIRE(e.lastColumn(8) == Approx(0.0f).margin(0.005f));
+    e.setMidiNote(72);                  // one octave up
+    e.process(nullptr, nullptr, l.data(), r.data(), n);
+    REQUIRE(e.lastColumn(8) == Approx(oneOct).epsilon(0.01));
+    e.setMidiNote(48);                  // one octave down
+    e.process(nullptr, nullptr, l.data(), r.data(), n);
+    REQUIRE(e.lastColumn(8) == Approx(-oneOct).epsilon(0.01));
+    e.setMidiNote(67);                  // a fifth up: 7 semitones
+    e.process(nullptr, nullptr, l.data(), r.data(), n);
+    REQUIRE(e.lastColumn(8) == Approx(oneOct * 7.0 / 12.0).epsilon(0.01));
+  }
 }
 
 TEST_CASE("engine: external gate (MIDI note on) opens the envelope like the button") {

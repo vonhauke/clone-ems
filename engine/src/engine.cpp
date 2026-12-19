@@ -138,6 +138,10 @@ void Engine::updateControls(int nCore) {
   const double ry = std::clamp(sRangeY_.next(p.joyRangeY) / 10.0f, 0.0f, 1.0f);
   joyV_[0] = static_cast<float>(kJoystickVolts * std::clamp(sJoyX_.next(p.joyX), -1.0f, 1.0f) * rx);
   joyV_[1] = static_cast<float>(kJoystickVolts * std::clamp(sJoyY_.next(p.joyY), -1.0f, 1.0f) * ry);
+  // MIDI pitch on row 16: EMF so that the column sees oct * sens * kPinReference (1 oct = 1 oct at Osc 1).
+  // Column = EMF * 10k / (2k7 + rs + 10k) = EMF * kPinReference / (1 + rs / 12.7k).
+  midiPitchV_ = static_cast<float>(midiOct_ * Vco::sensitivity(Vco::Kind::Osc1) *
+                                   (1.0 + potOutputResistance(kLevelPotOhms, ry, kSourceDriveOhms) / 12700.0));
 
   // Oscillators, noise and the level pots that feed the matrix rows.
   for (int i = 0; i < 3; ++i)
