@@ -64,7 +64,34 @@ void MatrixGrid::mouseDown(const juce::MouseEvent& e) {
       }
 }
 
-MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p), grid_(p) {
+int KsKeys::keyAt(juce::Point<float> p) const {
+  if (p.y < 0.0f || p.y > static_cast<float>(getHeight())) return -1;
+  const int k = static_cast<int>(p.x / (static_cast<float>(getWidth()) / 30.0f));
+  return k >= 0 && k < 30 ? k : -1;
+}
+
+void KsKeys::press(int key) {
+  if (key == down_) return;
+  if (down_ >= 0) proc_.setKsKey(down_, false);
+  down_ = key;
+  if (down_ >= 0) proc_.setKsKey(down_, true);
+  repaint();
+}
+
+void KsKeys::paint(juce::Graphics& g) {
+  const int base = static_cast<int>(proc_.apvts.getRawParameterValue("ks_base")->load() + 0.5f);
+  const float w = static_cast<float>(getWidth()) / 30.0f;
+  for (int k = 0; k < 30; ++k) {
+    const int pc = (base + k) % 12;
+    const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+    auto r = juce::Rectangle<float>(k * w, 0.0f, w, static_cast<float>(getHeight())).reduced(1.0f);
+    g.setColour(k == down_ ? juce::Colour(0xffe8c33c) : (black ? juce::Colour(0xff111111) : juce::Colour(0xffd8d8d8)));
+    g.fillRect(r);
+    if (pc == 0) { g.setColour(juce::Colours::black); g.setFont(9.0f); g.drawText("C", r.removeFromBottom(12.0f), juce::Justification::centred); }
+  }
+}
+
+MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p), grid_(p), keys_(p) {
   addAndMakeVisible(grid_);
   pinType_.addItemList({"White pin (2k7 5%)", "Red pin (2k7 2%)", "Green pin (attenuator)"}, 1);
   pinType_.setSelectedId(1);
@@ -72,6 +99,9 @@ MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p
   addAndMakeVisible(pinType_);
   meter_.setJustificationType(juce::Justification::centredLeft);
   addAndMakeVisible(meter_);
+  ksStatus_.setJustificationType(juce::Justification::centredLeft);
+  addAndMakeVisible(ksStatus_);
+  addAndMakeVisible(keys_);
   for (auto* param : p.getParameters()) {
     auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
     if (ranged == nullptr) continue;
@@ -86,7 +116,7 @@ MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p
   }
   setResizable(true, true);
   setResizeLimits(760, 480, 2400, 1500);
-  setSize(1000, 620);   // opens smaller than before (was 1300 x 760)
+  setSize(1000, 700);   // opens smaller than before (was 1300 x 760); the KS keyboard takes the bottom strip
   startTimerHz(20);
 }
 
@@ -96,6 +126,10 @@ void MatrixEditor::paint(juce::Graphics& g) { g.fillAll(juce::Colour(0xff2b2b2b)
 
 void MatrixEditor::resized() {
   auto area = getLocalBounds().reduced(8);
+  auto ksStrip = area.removeFromBottom(44);
+  ksStatus_.setBounds(ksStrip.removeFromLeft(170));
+  keys_.setBounds(ksStrip);
+  area.removeFromBottom(4);
   // The grid takes about half the width (cells need not be square); the controls get the rest.
   const int gridW = std::clamp(area.getWidth() / 2, 380, area.getHeight() + 40);
   auto left = area.removeFromLeft(gridW);
@@ -123,5 +157,9 @@ void MatrixEditor::timerCallback() {
   meter_.setText(juce::String("Meter (") + (control ? "control" : "signal") + "): " +
                      juce::String(proc_.meterNeedle(), 2),
                  juce::dontSendNotification);
+  const int mode = proc_.ksMode();
+  ksStatus_.setText(juce::String("KS: ") + (mode == 1 ? "recording" : mode == 2 ? "playing" : "idle") +
+                        "  step " + juce::String(proc_.ksPosition()),
+                    juce::dontSendNotification);
   grid_.repaint();
 }

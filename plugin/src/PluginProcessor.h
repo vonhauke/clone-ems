@@ -39,6 +39,10 @@ class MonzaProcessor : public juce::AudioProcessor {
   monza::PinType getPin(int r, int c) const;
   void setPin(int r, int c, monza::PinType t);
   float meterNeedle() const { return meter_.load(); }
+  // KS keyboard (from the editor, any thread) and play-head readout.
+  void setKsKey(int key, bool down);
+  int ksPosition() const { return ksPos_.load(); }
+  int ksMode() const { return ksMode_.load(); }
 
   juce::AudioProcessorValueTreeState apvts;
 
@@ -59,6 +63,12 @@ class MonzaProcessor : public juce::AudioProcessor {
   // MIDI: last-note priority over the notes still held (pitch stays after release, like a keyboard CV).
   std::array<int, 16> held_{};
   int heldCount_ = 0;
+  std::atomic<uint32_t> ksKeysMask_{0};
+  uint32_t ksKeysApplied_ = 0;
+  bool prevRecord_ = false, prevPlay_ = false, prevStop_ = false;
+  bool ksMidiOn_ = false;
+  int ksBaseNote_ = 48;
+  std::atomic<int> ksPos_{0}, ksMode_{0};
   std::vector<float> scratch_;
   int scratchBlock_ = 0;
 

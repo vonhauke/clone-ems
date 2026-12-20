@@ -73,6 +73,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout
   l.add(knob("reverb_level", "Reverb level", 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"osc3_leak", 1}, "Osc 3 leak into Osc 2 (defect)",
                               Range(0.0f, 1.0f, 0.01f), 0.0f));
+  // KS: keyboard and sequencer (stage 7). Pads are on/off switches: Record, Play and Stop act when turned On.
+  l.add(knob("ks_clock", "KS clock speed (when Free)", 5.0f));
+  l.add(std::make_unique<APC>(juce::ParameterID{"ks_sync", 1}, "KS clock", juce::StringArray{"Free (knob)", "Host tempo"}, 1));
+  l.add(std::make_unique<APC>(juce::ParameterID{"ks_div", 1}, "KS step (host tempo)", juce::StringArray{"1/4", "1/8", "1/16", "1/32"}, 2));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_seq_out", 1}, "KS output: sequencer (Off = realtime)", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_trigger", 1}, "KS envelope trigger", true));
+  l.add(knob("ks_spread", "KS pitch spread", 5.0f));
+  l.add(std::make_unique<APF>(juce::ParameterID{"ks_base", 1}, "KS lowest key (MIDI note)", Range(0.0f, 127.0f, 1.0f), 48.0f));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_midi", 1}, "KS: MIDI plays the keys", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_record", 1}, "KS pad: Record", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_play", 1}, "KS pad: Play", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_stop", 1}, "KS pad: Stop", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_random", 1}, "KS pad: Random (hold)", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_t1", 1}, "KS transpose +1", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_t2", 1}, "KS transpose +2", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_t4", 1}, "KS transpose +4", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_t7", 1}, "KS transpose +7", false));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_x", 1}, "Joystick X", Range(-1.0f, 1.0f, 0.001f), 0.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"joy_y", 1}, "Joystick Y", Range(-1.0f, 1.0f, 0.001f), 0.0f));
   l.add(knob("joy_range_x", "Joystick range X", 10.0f));
@@ -130,6 +147,12 @@ monza::EngineParams MonzaProcessor::readParams() const {
   p.envTrigger = value(apvts, "env_trigger") > 0.5f;
   p.reverbMix = value(apvts, "reverb_mix");
   p.reverbLevel = value(apvts, "reverb_level");
+  p.ksSequencerOut = value(apvts, "ks_seq_out") > 0.5f;
+  p.ksTrigger = value(apvts, "ks_trigger") > 0.5f;
+  p.ksSpread = value(apvts, "ks_spread");
+  p.ksBaseNote = static_cast<int>(value(apvts, "ks_base") + 0.5f);
+  p.ksTranspose = (value(apvts, "ks_t1") > 0.5f ? 1 : 0) + (value(apvts, "ks_t2") > 0.5f ? 2 : 0) +
+                  (value(apvts, "ks_t4") > 0.5f ? 4 : 0) + (value(apvts, "ks_t7") > 0.5f ? 7 : 0);
   p.joyX = value(apvts, "joy_x");
   p.joyY = value(apvts, "joy_y");
   p.joyRangeX = value(apvts, "joy_range_x");
@@ -149,6 +172,8 @@ void MonzaProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
   heldCount_ = 0;
   engine_.setExternalGate(false);
   engine_.setMidiNote(60);
+  ksKeysApplied_ = 0;
+  ksKeysMask_.store(0);
   scratchBlock_ = std::max(64, samplesPerBlock);
   scratch_.assign(static_cast<size_t>(3 * scratchBlock_), 0.0f);
   setLatencySamples(monza::Engine::latencySamples());
@@ -160,7 +185,20 @@ bool MonzaProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
   return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
+void MonzaProcessor::setKsKey(int key, bool down) {
+  if (key < 0 || key >= 30) return;
+  if (down) ksKeysMask_.fetch_or(1u << key);
+  else ksKeysMask_.fetch_and(~(1u << key));
+}
+
 void MonzaProcessor::handleMidi(const juce::MidiMessage& m) {
+  if (ksMidiOn_) {                      // the notes play the KS keys (and can be recorded by the sequencer)
+    const int k = m.getNoteNumber() - ksBaseNote_;
+    if (m.isNoteOn()) { if (k >= 0 && k < 30) engine_.ksKeyDown(k); }
+    else if (m.isNoteOff()) { if (k >= 0 && k < 30) engine_.ksKeyUp(k); }
+    else if (m.isAllNotesOff() || m.isAllSoundOff()) { for (int i = 0; i < 30; ++i) engine_.ksKeyUp(i); }
+    return;
+  }
   auto drop = [this](int note) {
     int k = 0;
     for (int i = 0; i < heldCount_; ++i) if (held_[static_cast<size_t>(i)] != note) held_[static_cast<size_t>(k++)] = held_[static_cast<size_t>(i)];
@@ -192,7 +230,35 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
   }
   const uint64_t seed = seed_.load();
   if (seed != appliedSeed_) { engine_.setToleranceSeed(seed); appliedSeed_ = seed; }
-  engine_.setParams(readParams());
+  auto params = readParams();
+  // KS clock: the knob (exponential, 1.2 s at 0 down to 20 ms at 10) or the host tempo.
+  params.ksClockSeconds = static_cast<float>(1.2 * std::pow(0.02 / 1.2, value(apvts, "ks_clock") / 10.0));
+  if (value(apvts, "ks_sync") > 0.5f) {
+    if (auto* ph = getPlayHead())
+      if (auto pos = ph->getPosition())
+        if (auto bpm = pos->getBpm())
+          if (*bpm > 20.0) {
+            static const double stepsPerBeat[4] = {1.0, 2.0, 4.0, 8.0};
+            params.ksClockSeconds = static_cast<float>(60.0 / (*bpm * stepsPerBeat[std::clamp(static_cast<int>(value(apvts, "ks_div")), 0, 3)]));
+          }
+  }
+  engine_.setParams(params);
+  ksMidiOn_ = value(apvts, "ks_midi") > 0.5f;
+  ksBaseNote_ = params.ksBaseNote;
+  {
+    // Pads act on the rising edge; the on-screen keyboard and the Random pad are levels.
+    const bool rec = value(apvts, "ks_record") > 0.5f, play = value(apvts, "ks_play") > 0.5f, stop = value(apvts, "ks_stop") > 0.5f;
+    if (rec && !prevRecord_) engine_.ksRecord();
+    if (play && !prevPlay_) engine_.ksPlay();
+    if (stop && !prevStop_) engine_.ksStop();
+    prevRecord_ = rec; prevPlay_ = play; prevStop_ = stop;
+    engine_.ksRandom(value(apvts, "ks_random") > 0.5f);
+    const uint32_t mask = ksKeysMask_.load();
+    const uint32_t diff = mask ^ ksKeysApplied_;
+    for (int k = 0; k < 30; ++k)
+      if (diff & (1u << k)) { if (mask & (1u << k)) engine_.ksKeyDown(k); else engine_.ksKeyUp(k); }
+    ksKeysApplied_ = mask;
+  }
 
   const int n = buffer.getNumSamples();
   if (scratch_.empty()) { buffer.clear(); return; }
@@ -223,6 +289,8 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
   midi.clear();   // this plugin does not produce MIDI
   for (int ch = out.getNumChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear(ch, 0, n);
   meter_.store(engine_.meterNeedle());
+  ksPos_.store(engine_.keySequencer().position());
+  ksMode_.store(static_cast<int>(engine_.keySequencer().mode()));
 }
 
 monza::PinType MonzaProcessor::getPin(int r, int c) const {

@@ -113,6 +113,11 @@ void Engine::setTestSource(int row, std::function<float(double)> f, double rth) 
 
 void Engine::updateControls(int nCore) {
   const EngineParams& p = params_;
+  ks_.setClockSeconds(p.ksClockSeconds);
+  ks_.setSequencerOutput(p.ksSequencerOut);
+  ks_.setTriggerEnabled(p.ksTrigger);
+  ks_.setTranspose(p.ksTranspose);
+  ks_.advance(nCore / coreRate_);
   if (!smoothersPrimed_) {
     for (int i = 0; i < 2; ++i) {
       sFilter_[i].reset(p.outFilter[i]); sLevel_[i].reset(p.outLevel[i]);
@@ -140,7 +145,9 @@ void Engine::updateControls(int nCore) {
   joyV_[1] = static_cast<float>(kJoystickVolts * std::clamp(sJoyY_.next(p.joyY), -1.0f, 1.0f) * ry);
   // MIDI pitch on row 16: EMF so that the column sees oct * sens * kPinReference (1 oct = 1 oct at Osc 1).
   // Column = EMF * 10k / (2k7 + rs + 10k) = EMF * kPinReference / (1 + rs / 12.7k).
-  midiPitchV_ = static_cast<float>(midiOct_ * Vco::sensitivity(Vco::Kind::Osc1) *
+  double pitchOct = midiOct_;           // MIDI note, or the KS when it is driving the pitch
+  if (ks_.driving()) pitchOct = (p.ksBaseNote + ks_.pitchSemis() - 60.0) / 12.0 * (0.5 + p.ksSpread / 10.0);
+  midiPitchV_ = static_cast<float>(pitchOct * Vco::sensitivity(Vco::Kind::Osc1) *
                                    (1.0 + potOutputResistance(kLevelPotOhms, ry, kSourceDriveOhms) / 12700.0));
 
   // Oscillators, noise and the level pots that feed the matrix rows.
@@ -153,7 +160,7 @@ void Engine::updateControls(int nCore) {
   waveWiper_[WFilter] = logTaper(sFiltLevel_.next(p.filterLevel) / 10.0);  // VR1 5K log
   waveWiper_[WRing] = logTaper(sRingLevel_.next(p.ringLevel) / 10.0);      // VR6 5K log
   env_.setControls(sEnv_[0].next(p.envAttack), sEnv_[1].next(p.envOn), sEnv_[2].next(p.envDecay), sEnv_[3].next(p.envOff));
-  env_.setGate(p.envTrigger || extGate_);
+  env_.setGate(p.envTrigger || extGate_ || ks_.gate());
   waveWiper_[WEnvSig] = logTaper(sEnvSigLevel_.next(p.envSignalLevel) / 10.0);   // VR11 5K log
   waveWiper_[WTrap] = logTaper(sEnvTrapLevel_.next(p.envTrapezoidLevel) / 10.0); // VR12 5K log
   reverb_.setMix(sRevMix_.next(p.reverbMix));                                    // VR5 10K lin

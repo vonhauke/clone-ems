@@ -13,6 +13,7 @@
 #include "monza/matrix.h"
 #include "monza/noise.h"
 #include "monza/vco.h"
+#include "monza/key_sequencer.h"
 #include "monza/meter.h"
 #include "monza/output_channel.h"
 #include "monza/ring_mod.h"
@@ -48,6 +49,13 @@ struct EngineParams {
   bool envTrigger = false;
   // Spring reverb: Mix knob (reverb starts to rise at 2) and Level (row 14).
   float reverbMix = 0.0f, reverbLevel = 0.0f;
+  // KS (stage 7): keyboard and sequencer. The plugin derives the step time from the clock knob or the host tempo.
+  float ksClockSeconds = 0.155f;
+  bool ksSequencerOut = false;               // false = Realtime switch
+  bool ksTrigger = true;                     // sixth bit of the memory opens the envelope
+  float ksSpread = 5.0f;                     // Pitch Spread 0..10 (5 = 12 keys per octave)
+  int ksBaseNote = 48;                       // MIDI note of the lowest KS key
+  int ksTranspose = 0;                       // semitones from the transposition pads (0..14)
   float joyX = 0.0f, joyY = 0.0f;           // -1..1
   float joyRangeX = 10.0f, joyRangeY = 10.0f;
   bool meterControl = false;
@@ -76,6 +84,14 @@ class Engine {
   void setParams(const EngineParams& p);
   // Keyboard trigger of the envelope (stage 6): ORed with the Attack button.
   void setExternalGate(bool on) { extGate_ = on; }
+  // KS keyboard and pads (thread: call from the audio thread, like setParams).
+  void ksKeyDown(int key) { ks_.keyDown(key); }
+  void ksKeyUp(int key) { ks_.keyUp(key); }
+  void ksRandom(bool held) { ks_.setRandom(held); }
+  void ksRecord() { ks_.pressRecord(); }
+  void ksPlay() { ks_.pressPlay(); }
+  void ksStop() { ks_.pressStop(); }
+  const KeySequencer& keySequencer() const { return ks_; }
   // MIDI pitch (stage 6): the note is added to the Stick Y row (16) as a control voltage.
   // Middle C (note 60) is 0 V and one octave is the Osc 1 sensitivity (0.32 V) at the pin
   // source, so through a white pin on an oscillator frequency column the pitch tracks 1 V/oct.
@@ -130,6 +146,7 @@ class Engine {
   Envelope env_;
   SpringReverb reverb_;
   bool extGate_ = false;
+  KeySequencer ks_;
   Smoother sOscDial_[3], sOscShape_[3], sWaveLevel_[6], sNoiseColour_, sNoiseLevel_;
   Smoother sFiltFreq_, sFiltResp_, sFiltLevel_, sRingLevel_;
   Smoother sEnv_[4], sEnvSigLevel_, sEnvTrapLevel_, sRevMix_, sRevLevel_;

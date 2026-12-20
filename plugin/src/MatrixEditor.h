@@ -22,6 +22,22 @@ class MatrixGrid : public juce::Component {
   static constexpr int kLabelW = 64, kLabelH = 56;
 };
 
+// On-screen KS keyboard: 30 keys, played with the mouse (the sequencer can record them).
+class KsKeys : public juce::Component {
+ public:
+  explicit KsKeys(MonzaProcessor& p) : proc_(p) {}
+  void paint(juce::Graphics& g) override;
+  void mouseDown(const juce::MouseEvent& e) override { press(keyAt(e.position)); }
+  void mouseDrag(const juce::MouseEvent& e) override { press(keyAt(e.position)); }
+  void mouseUp(const juce::MouseEvent&) override { press(-1); }
+
+ private:
+  int keyAt(juce::Point<float> p) const;
+  void press(int key);
+  MonzaProcessor& proc_;
+  int down_ = -1;
+};
+
 class MatrixEditor : public juce::AudioProcessorEditor, private juce::Timer {
  public:
   explicit MatrixEditor(MonzaProcessor& p);
@@ -34,7 +50,8 @@ class MatrixEditor : public juce::AudioProcessorEditor, private juce::Timer {
   MonzaProcessor& proc_;
   MatrixGrid grid_;
   juce::ComboBox pinType_;
-  juce::Label meter_;
+  juce::Label meter_, ksStatus_;
+  KsKeys keys_;
   struct Ctl {
     std::unique_ptr<juce::Label> label;
     std::unique_ptr<juce::Slider> slider;
