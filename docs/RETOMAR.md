@@ -46,7 +46,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 3 | Osciladores 1–3 e ruído | **Pronta**, confirmada por escuta no Live/Mac em 2026-12-13 (afinação, seno, pulso, uníssono, joystick, vibrato do Osc 3, ruído) |
 | 4 | Filtro e modulador em anel (**Opus**) | **Pronta e confirmada por escuta** (57/57 alvos; VCS3 e AKS, 14–15/12) |
 | 5 | Envelope (trapézio) e reverb de mola | **Pronta e confirmada por escuta** (80/80 alvos; VCS3 e AKS, 16–18/12) |
-| 6 | Entradas externas (sidechain), CV, MIDI (**Sonnet**, pelo plano) | Próxima |
+| 6 | Entradas externas (sidechain), CV, MIDI (**Sonnet**, pelo plano) | **MIDI pronto e confirmado por escuta** (19/12, commit `5997b8b`); falta testar as entradas externas (sidechain) |
 | 7 | KS: teclado de 30 notas e sequenciador | |
 | 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | |
 | 9 | Presets, ajuste fino, otimização de CPU | |
@@ -87,6 +87,8 @@ Se a pasta sumir, o original está em `C:\Users\pedro\OneDrive\Documentos\Claude
 - **Estado do plugin:** knobs no APVTS; matriz salva como texto de 256 caracteres; semente da tolerância como propriedade.
 
 ## 8. Estado atual (etapas 1 a 5 confirmadas por escuta)
+- **Etapa 6, MIDI (confirmada em 19/12):** a nota MIDI soma na **linha 16 (Stick Y)**: Dó central (60) = 0 V, 1 oitava = 1 oitava do Osc 1 na coluna do oscilador (EMF `oct * 0,32 V * (1 + rs/12,7 k)`, compensando a resistência da fonte da linha 16, então vale com qualquer Joystick range Y). Última nota tem prioridade; o pitch fica na última nota depois de soltar. **Note On/Off dispara o envelope** como o botão Attack (OR com o botão). Eventos com precisão de amostra. Testes no Live: C2 130,5 Hz, G3 391,1 Hz, C4 522,0 Hz (dial 6 = 261,0 Hz); envelope, prioridade e joystick+MIDI OK. **Erro corrigido no caminho:** a primeira versão dividia por `kPinReference` duas vezes e subia 1,24 oitava por oitava (commit `24ecedb`, corrigido em `5997b8b`); o teste do motor agora cobre range 0, 5 e 10. **Lição de processo:** reinstalar o artefato do build novo (apagar a pasta antiga em Downloads) e carregar o plugin de novo; o Rescan sozinho não troca o plugin.
+- **Falta na etapa 6:** entradas externas pelo Sidechain (Input 1 e 2 nas linhas 8 e 9). O Live já mostra o seletor Sidechain; falta ouvir o áudio de outra trilha entrando.
 - Último CI (commit `4eb8438`): engine e macOS verdes; **80 de 80** alvos de fábrica passam (`docs/medicoes.md`), 23 deles do envelope e do reverb. (O Windows ainda rodava quando isto foi escrito.)
 - **Envelope (`Envelope`)** e **reverb (`SpringReverb`)** novos. Decisões e suposições em `docs/pendencias.md`, seção "Etapa 5".
 - Parâmetros novos: Envelope attack / on / decay / off (padrões 1, 3, 5 e 10), Envelope signal level (linha 12), Envelope trapezoid level (linha 11), Envelope attack (botão, liga/desliga: ligado = apertado), Reverb mix (começa a subir em 2), Reverb level (linha 14). As linhas 11, 12 e 14 da matriz passaram a ter fonte.
