@@ -29,6 +29,16 @@ MonzaProcessor::MonzaProcessor()
                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "STATE", createLayout()) {
   for (auto& p : pins_) p.store(0);
+  startTimerHz(20);
+}
+
+void MonzaProcessor::timerCallback() {
+  const uint32_t c = padClear_.exchange(0);
+  if (!c) return;
+  const char* ids[3] = {"ks_record", "ks_play", "ks_stop"};
+  for (int i = 0; i < 3; ++i)
+    if (c & (1u << i))
+      if (auto* p = apvts.getParameter(ids[i])) p->setValueNotifyingHost(0.0f);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout() {
@@ -248,9 +258,11 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
   {
     // Pads act on the rising edge; the on-screen keyboard and the Random pad are levels.
     const bool rec = value(apvts, "ks_record") > 0.5f, play = value(apvts, "ks_play") > 0.5f, stop = value(apvts, "ks_stop") > 0.5f;
-    if (rec && !prevRecord_) engine_.ksRecord();
-    if (play && !prevPlay_) engine_.ksPlay();
-    if (stop && !prevStop_) engine_.ksStop();
+    uint32_t clear = 0;
+    if (rec && !prevRecord_) { engine_.ksRecord(); clear |= 1u; }
+    if (play && !prevPlay_) { engine_.ksPlay(); clear |= 2u; }
+    if (stop && !prevStop_) { engine_.ksStop(); clear |= 4u; }
+    if (clear) padClear_.fetch_or(clear);
     prevRecord_ = rec; prevPlay_ = play; prevStop_ = stop;
     engine_.ksRandom(value(apvts, "ks_random") > 0.5f);
     const uint32_t mask = ksKeysMask_.load();

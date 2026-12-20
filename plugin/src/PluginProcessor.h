@@ -7,10 +7,10 @@
 
 #include "monza/engine.h"
 
-class MonzaProcessor : public juce::AudioProcessor {
+class MonzaProcessor : public juce::AudioProcessor, private juce::Timer {
  public:
   MonzaProcessor();
-  ~MonzaProcessor() override = default;
+  ~MonzaProcessor() override { stopTimer(); }
 
   void prepareToPlay(double sampleRate, int samplesPerBlock) override;
   void releaseResources() override {}
@@ -52,6 +52,9 @@ class MonzaProcessor : public juce::AudioProcessor {
   void matrixFromString(const juce::String& s);
   monza::EngineParams readParams() const;
   void handleMidi(const juce::MidiMessage& m);
+  // KS pads are momentary: after the audio thread acts on a press, this timer (message thread) puts them back to Off.
+  void timerCallback() override;
+  std::atomic<uint32_t> padClear_{0};
 
   monza::Engine engine_;
   std::array<std::atomic<uint8_t>, 256> pins_{};
