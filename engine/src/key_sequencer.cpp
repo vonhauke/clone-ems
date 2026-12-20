@@ -41,6 +41,7 @@ void KeySequencer::keyUp(int key) {
   for (int i = 0; i < stackCount_; ++i)
     if (stack_[static_cast<size_t>(i)] != key) stack_[static_cast<size_t>(k++)] = stack_[static_cast<size_t>(i)];
   stackCount_ = k;
+  if (stackCount_ > 0) lastKey_ = stack_[static_cast<size_t>(stackCount_ - 1)];   // the short-term memory follows the key still held
 }
 
 void KeySequencer::setRandom(bool held) {

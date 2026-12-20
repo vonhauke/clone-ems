@@ -123,6 +123,9 @@ TEST_CASE("engine: a KS key is a control voltage on row 16, 1 octave = 12 keys a
   p.ksBaseNote = 60;
   p.ksSpread = 5.0f;
   p.envTrapezoidLevel = 10.0f;
+  p.envAttack = 0.0f;                 // quick envelope, so it also closes again within a second
+  p.envOn = 0.0f;
+  p.envDecay = 0.0f;
   p.envOff = 10.0f;
   e.setParams(p);
   e.setPin(15, 8, PinType::White);    // Stick Y (row 16) -> Osc 1 frequency (column I)
