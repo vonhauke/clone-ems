@@ -78,14 +78,15 @@ MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p
     Ctl c;
     c.label = std::make_unique<juce::Label>("", ranged->getName(40));
     c.slider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    c.slider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 56, 18);
+    c.slider->setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 18);
     c.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, ranged->getParameterID(), *c.slider);
     addAndMakeVisible(*c.label);
     addAndMakeVisible(*c.slider);
     ctls_.push_back(std::move(c));
   }
   setResizable(true, true);
-  setSize(1300, 760);
+  setResizeLimits(760, 480, 2400, 1500);
+  setSize(1000, 620);   // opens smaller than before (was 1300 x 760)
   startTimerHz(20);
 }
 
@@ -95,7 +96,9 @@ void MatrixEditor::paint(juce::Graphics& g) { g.fillAll(juce::Colour(0xff2b2b2b)
 
 void MatrixEditor::resized() {
   auto area = getLocalBounds().reduced(8);
-  auto left = area.removeFromLeft(area.getHeight() + 40);
+  // The grid takes about half the width (cells need not be square); the controls get the rest.
+  const int gridW = std::clamp(area.getWidth() / 2, 380, area.getHeight() + 40);
+  auto left = area.removeFromLeft(gridW);
   auto top = left.removeFromTop(28);
   pinType_.setBounds(top.removeFromLeft(220));
   meter_.setBounds(top.withTrimmedLeft(12));
@@ -109,7 +112,7 @@ void MatrixEditor::resized() {
   for (auto& c : ctls_) {
     const int col = i / perCol, row = i % perCol;
     juce::Rectangle<int> r(area.getX() + col * colW, area.getY() + row * rowH, colW - 6, rowH);
-    c.label->setBounds(r.removeFromLeft(120));
+    c.label->setBounds(r.removeFromLeft(105));
     c.slider->setBounds(r);
     ++i;
   }
