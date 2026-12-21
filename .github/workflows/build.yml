@@ -9,7 +9,7 @@ jobs:
     # Fast job: engine only (no JUCE), tests + factory-target table.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMONZA_BUILD_PLUGIN=OFF
       - name: Build
@@ -19,7 +19,7 @@ jobs:
       - name: Factory measurements
         if: always()
         run: ./build/engine/monza_medicoes medicoes.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: medicoes
@@ -36,7 +36,7 @@ jobs:
             name: macos-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -54,7 +54,7 @@ jobs:
           find build -path "*_artefacts/Release/VST3/*.vst3" -maxdepth 6 -exec cp -R {} out/ \;
           find build -path "*_artefacts/Release/Standalone/*" -maxdepth 6 \( -name "*.exe" -o -name "*.app" \) -exec cp -R {} out/ \;
           ls -R out | head -50
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: monza-${{ matrix.name }}
           path: out
