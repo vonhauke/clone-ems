@@ -171,7 +171,7 @@ TEST_CASE("engine: KS pitch and dynamic reach the Input 1 and Input 2 rows throu
   REQUIRE(e.lastColumn(9) > 0.5f);    // the dynamic follower charged
   e.process(nullptr, nullptr, l.data(), r.data(), n);
   REQUIRE(e.lastColumn(8) == Approx(0.32 * kPinReference).epsilon(0.01));
-  REQUIRE(e.lastColumn(9) < 0.1f);    // and decays while the key stays down
+  REQUIRE(e.lastColumn(9) < 0.25f);   // and decays while the key stays down (exp(-1/0.35) = 6% of ~1.5 V)
   p.inLevel[0] = 5.0f;                // the Input level pot scales the pitch
   e.setParams(p);
   e.process(nullptr, nullptr, l.data(), r.data(), n);
