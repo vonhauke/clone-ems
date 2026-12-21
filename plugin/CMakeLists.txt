@@ -1,4 +1,5 @@
-set(MONZA_SOURCES src/PluginProcessor.cpp src/PluginProcessor.h src/MatrixEditor.cpp src/MatrixEditor.h)
+set(MONZA_SOURCES src/PluginProcessor.cpp src/PluginProcessor.h src/MatrixEditor.cpp src/MatrixEditor.h
+    src/Vcs3Panel.cpp src/Vcs3Panel.h)
 
 function(monza_add_plugin target product code define)
   juce_add_plugin(${target}

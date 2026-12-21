@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "MatrixEditor.h"
+#include "Vcs3Panel.h"
 
 namespace {
 using APF = juce::AudioParameterFloat;
@@ -369,6 +370,12 @@ void MonzaProcessor::setStateInformation(const void* data, int size) {
   }
 }
 
-juce::AudioProcessorEditor* MonzaProcessor::createEditor() { return new MatrixEditor(*this); }
+juce::AudioProcessorEditor* MonzaProcessor::createEditor() {
+#if defined(MONZA_PANEL_VCS3)
+  return new Vcs3Editor(*this);
+#else
+  return new MatrixEditor(*this);
+#endif
+}
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MonzaProcessor(); }
