@@ -147,3 +147,37 @@ TEST_CASE("engine: a KS key is a control voltage on row 16, 1 octave = 12 keys a
   e.process(nullptr, nullptr, l.data(), r.data(), n);
   REQUIRE(e.lastColumn(10) > 1.5f);   // closed again
 }
+
+TEST_CASE("engine: KS pitch and dynamic reach the Input 1 and Input 2 rows through their level pots") {
+  Engine e;
+  e.prepare(48000.0);
+  EngineParams p;
+  p.ksBaseNote = 60;
+  p.ksSpread = 5.0f;
+  p.ksToInputs = true;
+  p.inLevel[0] = 10.0f;
+  p.inLevel[1] = 10.0f;
+  e.setParams(p);
+  e.setPin(7, 8, PinType::White);     // Input 1 (row 8) -> Osc 1 frequency (column I)
+  e.setPin(8, 9, PinType::White);     // Input 2 (row 9) -> Osc 2 frequency (column J)
+  e.reset();
+  const int n = 48000;
+  std::vector<float> l(n), r(n);
+  e.process(nullptr, nullptr, l.data(), r.data(), n);
+  REQUIRE(std::fabs(e.lastColumn(8)) < 0.01f);
+  REQUIRE(std::fabs(e.lastColumn(9)) < 0.01f);
+  e.ksKeyDown(12, 1.0f);              // one octave up, full velocity
+  e.process(nullptr, nullptr, l.data(), r.data(), 480);
+  REQUIRE(e.lastColumn(9) > 0.5f);    // the dynamic follower charged
+  e.process(nullptr, nullptr, l.data(), r.data(), n);
+  REQUIRE(e.lastColumn(8) == Approx(0.32 * kPinReference).epsilon(0.01));
+  REQUIRE(e.lastColumn(9) < 0.1f);    // and decays while the key stays down
+  p.inLevel[0] = 5.0f;                // the Input level pot scales the pitch
+  e.setParams(p);
+  e.process(nullptr, nullptr, l.data(), r.data(), n);
+  REQUIRE(e.lastColumn(8) < 0.9 * 0.32 * kPinReference);
+  p.ksToInputs = false;
+  e.setParams(p);
+  e.process(nullptr, nullptr, l.data(), r.data(), n);
+  REQUIRE(std::fabs(e.lastColumn(8)) < 0.01f);
+}

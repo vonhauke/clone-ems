@@ -14,6 +14,7 @@ void KeySequencer::reset() {
   lastTickKey_ = -1;
   pos_ = 0;
   acc_ = 0.0;
+  dyn_ = 0.0f;
 }
 
 uint32_t KeySequencer::next() {
@@ -28,8 +29,9 @@ int KeySequencer::liveKey() const {
   return stackCount_ > 0 ? stack_[static_cast<size_t>(stackCount_ - 1)] : -1;
 }
 
-void KeySequencer::keyDown(int key) {
+void KeySequencer::keyDown(int key, float velocity) {
   if (key < 0 || key >= kKeys) return;
+  dyn_ = std::max(dyn_, std::clamp(velocity, 0.0f, 1.0f));
   keyUp(key);                                   // a key goes to the top of the stack once
   stack_[static_cast<size_t>(stackCount_++)] = key;
   lastKey_ = key;
@@ -85,6 +87,7 @@ void KeySequencer::pressPlay() {
 }
 
 void KeySequencer::advance(double seconds) {
+  dyn_ = static_cast<float>(dyn_ * std::exp(-seconds / kDynamicDecaySeconds));
   if (mode_ == Mode::Idle || waiting_) return;
   acc_ += seconds;
   while (acc_ >= period_) {

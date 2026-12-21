@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include <cmath>
+
 #include "MatrixEditor.h"
 
 namespace {
@@ -85,13 +87,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout MonzaProcessor::createLayout
                               Range(0.0f, 1.0f, 0.01f), 0.0f));
   // KS: keyboard and sequencer (stage 7). Pads are on/off switches: Record, Play and Stop act when turned On.
   l.add(knob("ks_clock", "KS clock speed (when Free)", 5.0f));
-  l.add(std::make_unique<APC>(juce::ParameterID{"ks_sync", 1}, "KS clock", juce::StringArray{"Free (knob)", "Host tempo"}, 1));
+  l.add(std::make_unique<APC>(juce::ParameterID{"ks_sync", 1}, "KS clock", juce::StringArray{"Free (knob)", "Host tempo", "Host tempo, Play at bar"}, 1));
   l.add(std::make_unique<APC>(juce::ParameterID{"ks_div", 1}, "KS step (host tempo)", juce::StringArray{"1/4", "1/8", "1/16", "1/32"}, 2));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_seq_out", 1}, "KS output: sequencer (Off = realtime)", false));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_trigger", 1}, "KS envelope trigger", true));
   l.add(knob("ks_spread", "KS pitch spread", 5.0f));
   l.add(std::make_unique<APF>(juce::ParameterID{"ks_base", 1}, "KS lowest key (MIDI note)", Range(0.0f, 127.0f, 1.0f), 48.0f));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_midi", 1}, "KS: MIDI plays the keys", false));
+  l.add(std::make_unique<APB>(juce::ParameterID{"ks_to_inputs", 1}, "KS output to Input 1 (pitch) and 2 (dynamic)", false));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_record", 1}, "KS pad: Record", false));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_play", 1}, "KS pad: Play", false));
   l.add(std::make_unique<APB>(juce::ParameterID{"ks_stop", 1}, "KS pad: Stop", false));
@@ -159,6 +162,7 @@ monza::EngineParams MonzaProcessor::readParams() const {
   p.reverbLevel = value(apvts, "reverb_level");
   p.ksSequencerOut = value(apvts, "ks_seq_out") > 0.5f;
   p.ksTrigger = value(apvts, "ks_trigger") > 0.5f;
+  p.ksToInputs = value(apvts, "ks_to_inputs") > 0.5f;
   p.ksSpread = value(apvts, "ks_spread");
   p.ksBaseNote = static_cast<int>(value(apvts, "ks_base") + 0.5f);
   p.ksTranspose = (value(apvts, "ks_t1") > 0.5f ? 1 : 0) + (value(apvts, "ks_t2") > 0.5f ? 2 : 0) +
@@ -195,16 +199,16 @@ bool MonzaProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
   return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
-void MonzaProcessor::setKsKey(int key, bool down) {
+void MonzaProcessor::setKsKey(int key, bool down, float velocity) {
   if (key < 0 || key >= 30) return;
-  if (down) ksKeysMask_.fetch_or(1u << key);
+  if (down) { ksKeyVel_.store(velocity); ksKeysMask_.fetch_or(1u << key); }
   else ksKeysMask_.fetch_and(~(1u << key));
 }
 
 void MonzaProcessor::handleMidi(const juce::MidiMessage& m) {
   if (ksMidiOn_) {                      // the notes play the KS keys (and can be recorded by the sequencer)
     const int k = m.getNoteNumber() - ksBaseNote_;
-    if (m.isNoteOn()) { if (k >= 0 && k < 30) engine_.ksKeyDown(k); }
+    if (m.isNoteOn()) { if (k >= 0 && k < 30) engine_.ksKeyDown(k, m.getFloatVelocity()); }
     else if (m.isNoteOff()) { if (k >= 0 && k < 30) engine_.ksKeyUp(k); }
     else if (m.isAllNotesOff() || m.isAllSoundOff()) { for (int i = 0; i < 30; ++i) engine_.ksKeyUp(i); }
     return;
@@ -243,11 +247,21 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
   auto params = readParams();
   // KS clock: the knob (exponential, 1.2 s at 0 down to 20 ms at 10) or the host tempo.
   params.ksClockSeconds = static_cast<float>(1.2 * std::pow(0.02 / 1.2, value(apvts, "ks_clock") / 10.0));
+  bool hostBarCrossing = false;
+  hostPlaying_ = false;
   if (value(apvts, "ks_sync") > 0.5f) {
     if (auto* ph = getPlayHead())
       if (auto pos = ph->getPosition())
         if (auto bpm = pos->getBpm())
           if (*bpm > 20.0) {
+            hostPlaying_ = pos->getIsPlaying();
+            if (hostPlaying_)
+              if (auto ppq = pos->getPpqPosition()) {
+                const auto ts = pos->getTimeSignature();
+                const double beatsPerBar = ts ? ts->numerator * 4.0 / std::max(1, ts->denominator) : 4.0;
+                const double end = *ppq + buffer.getNumSamples() / getSampleRate() * *bpm / 60.0;
+                hostBarCrossing = std::floor(*ppq / beatsPerBar) != std::floor(end / beatsPerBar);
+              }
             static const double stepsPerBeat[4] = {1.0, 2.0, 4.0, 8.0};
             params.ksClockSeconds = static_cast<float>(60.0 / (*bpm * stepsPerBeat[std::clamp(static_cast<int>(value(apvts, "ks_div")), 0, 3)]));
           }
@@ -260,15 +274,20 @@ void MonzaProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const bool rec = value(apvts, "ks_record") > 0.5f, play = value(apvts, "ks_play") > 0.5f, stop = value(apvts, "ks_stop") > 0.5f;
     uint32_t clear = 0;
     if (rec && !prevRecord_) { engine_.ksRecord(); clear |= 1u; }
-    if (play && !prevPlay_) { engine_.ksPlay(); clear |= 2u; }
-    if (stop && !prevStop_) { engine_.ksStop(); clear |= 4u; }
+    if (play && !prevPlay_) {
+      // "Play at bar": wait for the next bar line of the host (block accuracy, far below one step); without a running host it starts at once.
+      if (value(apvts, "ks_sync") > 1.5f && hostPlaying_) pendingPlay_ = true; else engine_.ksPlay();
+      clear |= 2u;
+    }
+    if (stop && !prevStop_) { pendingPlay_ = false; engine_.ksStop(); clear |= 4u; }
+    if (pendingPlay_ && hostBarCrossing) { pendingPlay_ = false; engine_.ksPlay(); }
     if (clear) padClear_.fetch_or(clear);
     prevRecord_ = rec; prevPlay_ = play; prevStop_ = stop;
     engine_.ksRandom(value(apvts, "ks_random") > 0.5f);
     const uint32_t mask = ksKeysMask_.load();
     const uint32_t diff = mask ^ ksKeysApplied_;
     for (int k = 0; k < 30; ++k)
-      if (diff & (1u << k)) { if (mask & (1u << k)) engine_.ksKeyDown(k); else engine_.ksKeyUp(k); }
+      if (diff & (1u << k)) { if (mask & (1u << k)) engine_.ksKeyDown(k, ksKeyVel_.load()); else engine_.ksKeyUp(k); }
     ksKeysApplied_ = mask;
   }
 

@@ -70,12 +70,22 @@ int KsKeys::keyAt(juce::Point<float> p) const {
   return k >= 0 && k < 30 ? k : -1;
 }
 
-void KsKeys::press(int key) {
+void KsKeys::press(int key, float velocity) {
   if (key == down_) return;
   if (down_ >= 0) proc_.setKsKey(down_, false);
   down_ = key;
-  if (down_ >= 0) proc_.setKsKey(down_, true);
+  if (down_ >= 0) proc_.setKsKey(down_, true, velocity);
   repaint();
+}
+
+void KsBar::paint(juce::Graphics& g) {
+  g.setColour(juce::Colour(0xff111111));
+  g.fillRect(getLocalBounds());
+  const int mode = proc_.ksMode();
+  if (mode == 0) return;
+  const float w = static_cast<float>(getWidth()) * (static_cast<float>(proc_.ksPosition()) + 1.0f) / 256.0f;
+  g.setColour(mode == 1 ? juce::Colour(0xffd04040) : juce::Colour(0xff40c060));
+  g.fillRect(0.0f, 0.0f, w, static_cast<float>(getHeight()));
 }
 
 void KsKeys::paint(juce::Graphics& g) {
@@ -91,7 +101,7 @@ void KsKeys::paint(juce::Graphics& g) {
   }
 }
 
-MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p), grid_(p), keys_(p) {
+MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p), grid_(p), keys_(p), bar_(p) {
   addAndMakeVisible(grid_);
   pinType_.addItemList({"White pin (2k7 5%)", "Red pin (2k7 2%)", "Green pin (attenuator)"}, 1);
   pinType_.setSelectedId(1);
@@ -102,6 +112,7 @@ MatrixEditor::MatrixEditor(MonzaProcessor& p) : AudioProcessorEditor(p), proc_(p
   ksStatus_.setJustificationType(juce::Justification::centredLeft);
   addAndMakeVisible(ksStatus_);
   addAndMakeVisible(keys_);
+  addAndMakeVisible(bar_);
   for (auto* param : p.getParameters()) {
     auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
     if (ranged == nullptr) continue;
@@ -127,7 +138,9 @@ void MatrixEditor::paint(juce::Graphics& g) { g.fillAll(juce::Colour(0xff2b2b2b)
 void MatrixEditor::resized() {
   auto area = getLocalBounds().reduced(8);
   auto ksStrip = area.removeFromBottom(44);
-  ksStatus_.setBounds(ksStrip.removeFromLeft(170));
+  auto statusArea = ksStrip.removeFromLeft(170);
+  bar_.setBounds(statusArea.removeFromBottom(8).reduced(2, 0));
+  ksStatus_.setBounds(statusArea);
   keys_.setBounds(ksStrip);
   area.removeFromBottom(4);
   // The grid takes about half the width (cells need not be square); the controls get the rest.
@@ -161,5 +174,6 @@ void MatrixEditor::timerCallback() {
   ksStatus_.setText(juce::String("KS: ") + (mode == 1 ? "recording" : mode == 2 ? "playing" : "idle") +
                         "  step " + juce::String(proc_.ksPosition()),
                     juce::dontSendNotification);
+  bar_.repaint();
   grid_.repaint();
 }

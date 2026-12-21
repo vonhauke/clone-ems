@@ -40,7 +40,7 @@ class MonzaProcessor : public juce::AudioProcessor, private juce::Timer {
   void setPin(int r, int c, monza::PinType t);
   float meterNeedle() const { return meter_.load(); }
   // KS keyboard (from the editor, any thread) and play-head readout.
-  void setKsKey(int key, bool down);
+  void setKsKey(int key, bool down, float velocity = 0.8f);
   int ksPosition() const { return ksPos_.load(); }
   int ksMode() const { return ksMode_.load(); }
 
@@ -70,6 +70,8 @@ class MonzaProcessor : public juce::AudioProcessor, private juce::Timer {
   uint32_t ksKeysApplied_ = 0;
   bool prevRecord_ = false, prevPlay_ = false, prevStop_ = false;
   bool ksMidiOn_ = false;
+  bool pendingPlay_ = false, hostPlaying_ = false;
+  std::atomic<float> ksKeyVel_{0.8f};
   int ksBaseNote_ = 48;
   std::atomic<int> ksPos_{0}, ksMode_{0};
   std::vector<float> scratch_;

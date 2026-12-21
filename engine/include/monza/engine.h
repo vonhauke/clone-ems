@@ -56,6 +56,7 @@ struct EngineParams {
   float ksSpread = 5.0f;                     // Pitch Spread 0..10 (5 = 12 keys per octave)
   int ksBaseNote = 48;                       // MIDI note of the lowest KS key
   int ksTranspose = 0;                       // semitones from the transposition pads (0..14)
+  bool ksToInputs = false;                   // KS pitch -> Input 1 row (8), dynamic -> Input 2 row (9), through their level pots
   float joyX = 0.0f, joyY = 0.0f;           // -1..1
   float joyRangeX = 10.0f, joyRangeY = 10.0f;
   bool meterControl = false;
@@ -85,7 +86,7 @@ class Engine {
   // Keyboard trigger of the envelope (stage 6): ORed with the Attack button.
   void setExternalGate(bool on) { extGate_ = on; }
   // KS keyboard and pads (thread: call from the audio thread, like setParams).
-  void ksKeyDown(int key) { ks_.keyDown(key); }
+  void ksKeyDown(int key, float velocity = 0.8f) { ks_.keyDown(key, velocity); }
   void ksKeyUp(int key) { ks_.keyUp(key); }
   void ksRandom(bool held) { ks_.setRandom(held); }
   void ksRecord() { ks_.pressRecord(); }
@@ -167,6 +168,7 @@ class Engine {
   double inWiper_[2] = {0.0, 0.0};
   float joyV_[2] = {0.0f, 0.0f};
   float midiPitchV_ = 0.0f;
+  float ksInV_[2] = {0.0f, 0.0f};   // KS outputs offered to the input amp rows (EMF, before the level pots)
   double midiOct_ = 0.0;
 
   OnePoleHP fbHp_[2];

@@ -149,6 +149,14 @@ void Engine::updateControls(int nCore) {
   if (ks_.driving()) pitchOct = (p.ksBaseNote + ks_.pitchSemis() - 60.0) / 12.0 * (0.5 + p.ksSpread / 10.0);
   midiPitchV_ = static_cast<float>(pitchOct * Vco::sensitivity(Vco::Kind::Osc1) *
                                    (1.0 + potOutputResistance(kLevelPotOhms, ry, kSourceDriveOhms) / 12700.0));
+  // KS outputs to the input amps (Handbook: rows 8 and 9, through the Input level pots, which scale them).
+  // Pitch: at Input level 10 one octave of Osc 1 per 12 semitones (like row 16); dynamic: 0..2.5 V (ASSUMPTION,
+  // the input amp control range).
+  ksInV_[0] = (p.ksToInputs && ks_.driving())
+                  ? static_cast<float>(((p.ksBaseNote + ks_.pitchSemis() - 60.0) / 12.0 * (0.5 + p.ksSpread / 10.0)) *
+                                       Vco::sensitivity(Vco::Kind::Osc1) * (1.0 + kSourceDriveOhms / 12700.0))
+                  : 0.0f;
+  ksInV_[1] = p.ksToInputs ? ks_.dynamic() * 2.5f : 0.0f;
 
   // Oscillators, noise and the level pots that feed the matrix rows.
   for (int i = 0; i < 3; ++i)
@@ -260,8 +268,8 @@ void Engine::coreSample(float in1, float in2, float& outL, float& outR) {
   float src[static_cast<int>(RowSrc::Count)] = {};
   src[static_cast<int>(RowSrc::OutCh1)] = fb_[0];
   src[static_cast<int>(RowSrc::OutCh2)] = fb_[1];
-  src[static_cast<int>(RowSrc::In1)] = static_cast<float>(in_[0].process(in1) * inWiper_[0]);
-  src[static_cast<int>(RowSrc::In2)] = static_cast<float>(in_[1].process(in2) * inWiper_[1]);
+  src[static_cast<int>(RowSrc::In1)] = static_cast<float>((in_[0].process(in1) + ksInV_[0]) * inWiper_[0]);
+  src[static_cast<int>(RowSrc::In2)] = static_cast<float>((in_[1].process(in2) + ksInV_[1]) * inWiper_[1]);
   src[static_cast<int>(RowSrc::JoyX)] = joyV_[0];
   src[static_cast<int>(RowSrc::JoyY)] = joyV_[1] + midiPitchV_;
   for (int r = 0; r < kMatrixSize; ++r) {

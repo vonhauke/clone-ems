@@ -12,6 +12,7 @@
 //  - The trigger bit (set on the first tick of each key press) can open the envelope (the Trigger
 //    switch); the gate drops for the first part of a triggering step so the envelope attacks again.
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstdint>
 
@@ -22,6 +23,7 @@ class KeySequencer {
   static constexpr int kKeys = 30;
   static constexpr int kSlots = 256;
   static constexpr double kRetriggerFraction = 0.15;   // of a step (ASSUMPTION)
+  static constexpr double kDynamicDecaySeconds = 0.35; // time constant of the dynamic follower (ASSUMPTION)
   enum class Mode { Idle, Recording, Playing };
 
   KeySequencer() { reset(); }
@@ -35,7 +37,7 @@ class KeySequencer {
   void setTriggerEnabled(bool on) { trig_ = on; }
 
   // Keyboard and pads.
-  void keyDown(int key);
+  void keyDown(int key, float velocity = 0.8f);   // velocity 0..1 charges the dynamic follower
   void keyUp(int key);
   void setRandom(bool held);
   void pressRecord();
@@ -49,6 +51,9 @@ class KeySequencer {
   bool driving() const { return seqDriving() || liveKey() >= 0; }   // the KS controls the pitch row
   double pitchSemis() const;   // key (0..29) + transposition; valid when driving() or after a key press
   bool gate() const;
+  // Dynamic function (service manual p.44): the crystal click is held by a diode and capacitor and then
+  // decays slowly. Real time only: nothing about the key pressure is recorded. 0..1.
+  float dynamic() const { return dyn_; }
   Mode mode() const { return mode_; }
   int position() const { return pos_; }
   bool waiting() const { return waiting_; }
@@ -77,6 +82,7 @@ class KeySequencer {
   int pos_ = 0, transpose_ = 0;
   double acc_ = 0.0, period_ = 0.155;
   uint32_t rng_ = 1u;
+  float dyn_ = 0.0f;
 };
 
 }  // namespace monza

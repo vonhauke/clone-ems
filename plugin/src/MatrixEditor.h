@@ -27,15 +27,29 @@ class KsKeys : public juce::Component {
  public:
   explicit KsKeys(MonzaProcessor& p) : proc_(p) {}
   void paint(juce::Graphics& g) override;
-  void mouseDown(const juce::MouseEvent& e) override { press(keyAt(e.position)); }
-  void mouseDrag(const juce::MouseEvent& e) override { press(keyAt(e.position)); }
-  void mouseUp(const juce::MouseEvent&) override { press(-1); }
+  // Mouse velocity: the lower on the key you click, the harder the touch (0.3 at the top edge, 1.0 at the bottom).
+  void mouseDown(const juce::MouseEvent& e) override { press(keyAt(e.position), velocityAt(e.position)); }
+  void mouseDrag(const juce::MouseEvent& e) override { press(keyAt(e.position), velocityAt(e.position)); }
+  void mouseUp(const juce::MouseEvent&) override { press(-1, 0.8f); }
 
  private:
   int keyAt(juce::Point<float> p) const;
-  void press(int key);
+  void press(int key, float velocity);
+  float velocityAt(juce::Point<float> p) const {
+    return getHeight() > 0 ? juce::jlimit(0.3f, 1.0f, 0.3f + 0.7f * p.y / static_cast<float>(getHeight())) : 0.8f;
+  }
   MonzaProcessor& proc_;
   int down_ = -1;
+};
+
+// Thin bar: where the KS sequencer is in its 256 steps (green = playing, red = recording).
+class KsBar : public juce::Component {
+ public:
+  explicit KsBar(MonzaProcessor& p) : proc_(p) {}
+  void paint(juce::Graphics& g) override;
+
+ private:
+  MonzaProcessor& proc_;
 };
 
 class MatrixEditor : public juce::AudioProcessorEditor, private juce::Timer {
@@ -52,6 +66,7 @@ class MatrixEditor : public juce::AudioProcessorEditor, private juce::Timer {
   juce::ComboBox pinType_;
   juce::Label meter_, ksStatus_;
   KsKeys keys_;
+  KsBar bar_;
   struct Ctl {
     std::unique_ptr<juce::Label> label;
     std::unique_ptr<juce::Slider> slider;
