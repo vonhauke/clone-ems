@@ -14,6 +14,38 @@ juce::Rectangle<int> R(int x, int y, int w, int h) { return {x - 100, y - 100, w
 const juce::Colour kWood(0xff6b4126), kWoodDark(0xff4a2b16), kMetal(0xffdcdcd8), kMetalLow(0xffe8e8e5),
     kInk(0xff1b1b1b), kGrey(0xff555555);
 
+// Procedural wood: lengthwise grain with a few warped growth rings and fine pores (built once).
+float woodHash(int x, int y) {
+  unsigned h = static_cast<unsigned>(x) * 374761393u + static_cast<unsigned>(y) * 668265263u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return static_cast<float>((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
+}
+float woodNoise(float x, float y) {
+  const int xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
+  const float fx = x - static_cast<float>(xi), fy = y - static_cast<float>(yi);
+  const float sx = fx * fx * (3.0f - 2.0f * fx), sy = fy * fy * (3.0f - 2.0f * fy);
+  const float a = woodHash(xi, yi), b = woodHash(xi + 1, yi), c = woodHash(xi, yi + 1), d = woodHash(xi + 1, yi + 1);
+  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+}
+juce::Image makeWood(int w, int h) {
+  juce::Image img(juce::Image::RGB, w, h, false);
+  juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
+  const juce::Colour light(0xff8a5632), dark(0xff3f220f);
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      const float fx = static_cast<float>(x), fy = static_cast<float>(y);
+      const float warp = woodNoise(fx * 0.010f, fy * 0.0020f) * 16.0f + woodNoise(fx * 0.045f, fy * 0.008f) * 2.5f;
+      const float ring = fx * 0.060f + warp;
+      const float f = ring - std::floor(ring);
+      const float band = std::pow(f, 2.6f);                         // sharp dark line, slow fade back
+      const float pores = woodNoise(fx * 0.85f, fy * 0.022f);       // thin lengthwise streaks
+      float t = 0.18f + 0.55f * band + 0.22f * pores + 0.10f * woodNoise(fx * 0.004f, fy * 0.004f);
+      t = juce::jlimit(0.0f, 1.0f, t);
+      bd.setPixelColour(x, y, light.interpolatedWith(dark, t));
+    }
+  return img;
+}
+
 juce::Font font(float h, bool bold = false) {
   return juce::Font(juce::FontOptions().withHeight(h).withStyle(bold ? "Bold" : "Regular"));
 }
@@ -219,6 +251,7 @@ class Vcs3Content : public juce::Component {
 
   MonzaProcessor& proc_;
   PanelLnF lnf_;
+  juce::Image wood_;
   std::vector<std::unique_ptr<Knob>> knobs_;
   std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sAtt_;
   std::vector<std::unique_ptr<Lever>> levers_;
@@ -257,6 +290,7 @@ void Vcs3Content::addLever(const char* id, int x, int y) {
 
 Vcs3Content::Vcs3Content(MonzaProcessor& p) : proc_(p), grid_(p), meter_(p), stick_(p), led_(p) {
   setSize(kW, kH);
+  wood_ = makeWood(kW, kH);
   static const Spec specs[] = {
       {"osc1_freq", 225, 285, 36, true},  {"osc1_shape", 355, 290, 27, false}, {"osc1_sine_level", 490, 290, 27, false},
       {"osc1_ramp_level", 612, 290, 27, false},
@@ -283,7 +317,7 @@ Vcs3Content::Vcs3Content(MonzaProcessor& p) : proc_(p), grid_(p), meter_(p), sti
   addLever("meter_control", 1125, 800);
 
   // Matrix, pin type, layout and the extras the original does not have.
-  grid_.setBounds(R(160, 905, 600, 420));
+  grid_.setBounds(R(160, 905, 520, 420));   // stops left of the range/output controls
   addAndMakeVisible(grid_);
   pinType_.addItemList({"White pin (2k7 5%)", "Red pin (2k7 2%)", "Green pin (attenuator)"}, 1);
   pinType_.setSelectedId(1);
@@ -298,11 +332,15 @@ Vcs3Content::Vcs3Content(MonzaProcessor& p) : proc_(p), grid_(p), meter_(p), sti
   addAndMakeVisible(layout_);
   tol_.setSliderStyle(juce::Slider::LinearHorizontal);
   tol_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 46, 20);
+  tol_.setColour(juce::Slider::textBoxTextColourId, kInk);
+  tol_.setColour(juce::Slider::textBoxOutlineColourId, kGrey);
   tol_.setBounds(R(170, 1392, 250, 24));
   tolAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc_.apvts, "tolerance", tol_);
   addAndMakeVisible(tol_);
   leak_.setSliderStyle(juce::Slider::LinearHorizontal);
   leak_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 46, 20);
+  leak_.setColour(juce::Slider::textBoxTextColourId, kInk);
+  leak_.setColour(juce::Slider::textBoxOutlineColourId, kGrey);
   leak_.setBounds(R(440, 1392, 250, 24));
   leakAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc_.apvts, "osc3_leak", leak_);
   addAndMakeVisible(leak_);
@@ -326,9 +364,20 @@ Vcs3Content::Vcs3Content(MonzaProcessor& p) : proc_(p), grid_(p), meter_(p), sti
 
 void Vcs3Content::paint(juce::Graphics& g) {
   // Wood frame and the two metal panels.
-  g.setGradientFill(juce::ColourGradient(kWood, 0.0f, 0.0f, kWoodDark, static_cast<float>(kW), static_cast<float>(kH), false));
-  g.fillAll();
+  g.drawImageAt(wood_, 0, 0);
   const auto upper = R(150, 170, 1100, 712), lower = R(150, 895, 1100, 585);
+  // The panels sit recessed in the wooden case: soft shadow around them, a light edge on the case itself.
+  for (int i = 1; i <= 10; ++i) {
+    g.setColour(juce::Colours::black.withAlpha(0.30f * (1.0f - static_cast<float>(i) / 11.0f)));
+    g.drawRect(upper.expanded(i), 1);
+    g.drawRect(lower.expanded(i), 1);
+  }
+  g.setColour(juce::Colours::black.withAlpha(0.55f));
+  g.drawRect(0, 0, kW, kH, 3);
+  g.setColour(juce::Colours::white.withAlpha(0.18f));
+  g.drawRect(3, 3, kW - 6, kH - 6, 2);
+  g.setColour(juce::Colours::black.withAlpha(0.35f));
+  g.drawRect(6, 6, kW - 12, kH - 12, 1);
   g.setColour(kMetal);
   g.fillRect(upper);
   g.setColour(kMetalLow);
