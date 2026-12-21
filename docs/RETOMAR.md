@@ -48,7 +48,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 5 | Envelope (trapézio) e reverb de mola | **Pronta e confirmada por escuta** (80/80 alvos; VCS3 e AKS, 16–18/12) |
 | 6 | Entradas externas (sidechain), CV, MIDI (**Sonnet**, pelo plano) **Pronta e confirmada por escuta** (20/12): MIDI (commit `5997b8b`) e entradas externas pelo Sidechain |
 | 7 | KS: teclado de 30 notas e sequenciador | **Pronta e confirmada por escuta** (20 e 21/12, AKS; commit `ce04b7b`: pads Record/Play/Stop momentâneos). Teclado, transposição, gravar/tocar e envelope pelo KS, tudo pelo clipe MIDI do Live com "KS: MIDI plays the keys" On |
-| 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | |
+| 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | **Em andamento.** Painel do **VCS3** desenhado em vetor (commit `756ef70`, `plugin/src/Vcs3Panel.cpp`; CI verde), falta a avaliação visual de Pedro no Live. AKS e tampa do KS ainda usam a janela provisória (`MatrixEditor`) |
 | 9 | Presets, ajuste fino, otimização de CPU | |
 
 ## 5. Mapa do repositório
