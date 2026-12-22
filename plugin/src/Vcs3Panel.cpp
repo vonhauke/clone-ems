@@ -20,27 +20,33 @@ float woodHash(int x, int y) {
   h = (h ^ (h >> 13)) * 1274126177u;
   return static_cast<float>((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
 }
-float woodNoise(float x, float y) {
+// Smooth value noise in 0..1; the seed shifts the lattice so each layer is independent.
+float woodNoise(float x, float y, int seed) {
+  const int ox = seed * 7919, oy = seed * 104729;
   const int xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
   const float fx = x - static_cast<float>(xi), fy = y - static_cast<float>(yi);
   const float sx = fx * fx * (3.0f - 2.0f * fx), sy = fy * fy * (3.0f - 2.0f * fy);
-  const float a = woodHash(xi, yi), b = woodHash(xi + 1, yi), c = woodHash(xi, yi + 1), d = woodHash(xi + 1, yi + 1);
-  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+  const float a = woodHash(xi + ox, yi + oy), b = woodHash(xi + 1 + ox, yi + oy);
+  const float c = woodHash(xi + ox, yi + 1 + oy), d = woodHash(xi + 1 + ox, yi + 1 + oy);
+  const float top = a + (b - a) * sx, bot = c + (d - c) * sx;
+  return top + (bot - top) * sy;
 }
+// Straight lengthwise grain with gently wandering growth rings and fine pores (tuned in a prototype).
 juce::Image makeWood(int w, int h) {
   juce::Image img(juce::Image::RGB, w, h, false);
   juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
-  const juce::Colour light(0xff8a5632), dark(0xff3f220f);
+  const juce::Colour light(0xff9a6236), dark(0xff3a1d0b);
   for (int y = 0; y < h; ++y)
     for (int x = 0; x < w; ++x) {
       const float fx = static_cast<float>(x), fy = static_cast<float>(y);
-      const float warp = woodNoise(fx * 0.010f, fy * 0.0020f) * 16.0f + woodNoise(fx * 0.045f, fy * 0.008f) * 2.5f;
-      const float ring = fx * 0.060f + warp;
+      const float warp = woodNoise(fx * 0.003f, fy * 0.0006f, 1) * 10.0f + woodNoise(fx * 0.012f, fy * 0.002f, 2) * 1.6f +
+                         woodNoise(fx * 0.06f, fy * 0.006f, 3) * 0.35f;
+      const float ring = fx * 0.028f + warp + woodNoise(fx * 0.005f, fy * 0.001f, 9) * fx * 0.012f;
       const float f = ring - std::floor(ring);
-      const float band = std::pow(f, 2.6f);                         // sharp dark line, slow fade back
-      const float pores = woodNoise(fx * 0.85f, fy * 0.022f);       // thin lengthwise streaks
-      float t = 0.18f + 0.55f * band + 0.22f * pores + 0.10f * woodNoise(fx * 0.004f, fy * 0.004f);
-      t = juce::jlimit(0.0f, 1.0f, t);
+      const float band = f < 0.8f ? std::pow(f / 0.8f, 1.5f) : (1.0f - f) / 0.2f;   // slow darkening, sharp edge
+      const float streak = 0.6f * woodNoise(fx * 0.45f, fy * 0.004f, 4) + 0.4f * woodNoise(fx * 0.9f, fy * 0.008f, 5);
+      const float cloud = woodNoise(fx * 0.004f, fy * 0.004f, 6);
+      const float t = juce::jlimit(0.0f, 1.0f, 0.12f + 0.42f * band + 0.30f * streak + 0.14f * cloud);
       bd.setPixelColour(x, y, light.interpolatedWith(dark, t));
     }
   return img;
