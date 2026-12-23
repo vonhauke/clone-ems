@@ -27,11 +27,12 @@ class PanelLnF : public juce::LookAndFeel_V4 {
     const bool dial = static_cast<bool>(s.getProperties()["dial"]);
     const juce::Colour cap(static_cast<juce::uint32>(static_cast<int>(s.getProperties().getWithDefault("cap", juce::var(static_cast<int>(0xff1c1c1c))))));
     const auto c = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h)).getCentre();
-    g.setFont(font(r * 0.42f));
+    const juce::Colour ink(static_cast<juce::uint32>(static_cast<int>(s.getProperties().getWithDefault("ink", juce::var(static_cast<int>(kInk.getARGB())))))); 
+    g.setFont(font(juce::jmax(10.0f, r * 0.42f)));
     for (int i = 0; i <= 10; ++i) {
       const float a = a0 + (a1 - a0) * static_cast<float>(i) / 10.0f;
       const float sn = std::sin(a), cs = -std::cos(a);
-      g.setColour(kInk);
+      g.setColour(ink);
       g.drawLine(c.x + sn * (r + 3.0f), c.y + cs * (r + 3.0f), c.x + sn * (r + 8.0f), c.y + cs * (r + 8.0f), 1.5f);
       g.drawText(juce::String(i), juce::Rectangle<float>(18.0f, 14.0f).withCentre({c.x + sn * (r + 17.0f), c.y + cs * (r + 17.0f)}),
                  juce::Justification::centred);
@@ -285,6 +286,7 @@ void AksContent::addKnob(const Spec& s) {
   auto k = std::make_unique<Knob>(s.r, s.dial);
   k->setLookAndFeel(&lnf_);
   k->getProperties().set("cap", static_cast<int>(s.cap));
+  if (juce::String(s.id).startsWith("ks_")) k->getProperties().set("ink", static_cast<int>(kLidText.getARGB()));
   const int half = static_cast<int>(s.r) + 28;
   k->setBounds(juce::Rectangle<int>(2 * half, 2 * half).withCentre(P(s.x, s.y)));
   sAtt_.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc_.apvts, s.id, *k));
@@ -321,47 +323,47 @@ AksContent::AksContent(MonzaProcessor& p)
     : proc_(p), grid_(p), meter_(p), stick_(p), led_(p), keys_(p), bar_(p) {
   setSize(kW, kH);
   specs_ = {
-      {"filter_freq", 614, 283, 30, false, kCapBlue, "filter freq."},
-      {"filter_response", 708, 281, 30, false, kCapYellow, "response"},
-      {"filter_level", 800, 283, 30, false, kCapWhite, "filter level"},
-      {"ring_level", 910, 283, 30, false, kCapWhite, "ring mod level"},
-      {"osc1_freq", 222, 395, 40, true, 0xff1c1c1c, "OSC 1 frequency"},
-      {"osc1_shape", 328, 398, 26, false, kCapGreen, "shape"},
-      {"osc1_sine_level", 437, 400, 26, false, kCapWhite, "sine"},
-      {"osc1_ramp_level", 546, 402, 26, false, kCapWhite, "ramp"},
-      {"env_attack", 653, 402, 26, false, kCapRed, "attack"},
-      {"env_on", 757, 400, 26, false, kCapRed, "on"},
-      {"env_decay", 864, 401, 26, false, kCapRed, "decay"},
-      {"env_off", 973, 400, 26, false, kCapRed, "off"},
-      {"env_trapezoid_level", 1088, 402, 26, false, kCapWhite, "trapezoid"},
-      {"env_signal_level", 1198, 400, 26, false, kCapWhite, "signal"},
-      {"osc2_freq", 212, 515, 40, true, 0xff1c1c1c, "OSC 2 frequency"},
-      {"osc2_shape", 328, 516, 26, false, kCapGreen, "shape"},
-      {"osc2_pulse_level", 437, 518, 26, false, kCapWhite, "pulse"},
-      {"osc2_tri_level", 542, 518, 26, false, kCapWhite, "tri-ramp"},
-      {"osc3_freq", 212, 635, 40, true, 0xff1c1c1c, "OSC 3 frequency"},
-      {"osc3_shape", 328, 636, 26, false, kCapGreen, "shape"},
-      {"osc3_square_level", 435, 638, 26, false, kCapWhite, "square"},
-      {"osc3_tri_level", 542, 638, 26, false, kCapWhite, "tri-ramp"},
-      {"noise_colour", 222, 757, 26, false, kCapBlue, "colour"},
-      {"noise_level", 330, 757, 26, false, kCapWhite, "level"},
-      {"out1_filter", 437, 758, 26, false, kCapYellow, "ch. 1"},
-      {"out2_filter", 543, 757, 26, false, kCapYellow, "ch. 2"},
-      {"out1_level", 222, 872, 26, false, kCapWhite, "level"},
-      {"out1_pan", 327, 876, 26, false, kCapGreen, "pan"},
-      {"out2_pan", 438, 877, 26, false, kCapGreen, "pan"},
-      {"out2_level", 544, 879, 26, false, kCapWhite, "level"},
-      {"reverb_mix", 1087, 525, 26, false, kCapGreen, "mix"},
-      {"reverb_level", 1200, 527, 26, false, kCapWhite, "level"},
-      {"in1_level", 1085, 646, 26, false, kCapWhite, "channel 1"},
-      {"in2_level", 1207, 648, 26, false, kCapWhite, "channel 2"},
-      {"joy_range_x", 1060, 767, 26, false, kCapGreen, "range  <->"},
-      {"joy_range_y", 1210, 770, 26, false, kCapGreen, "range  ^v"},
+      {"filter_freq", 614, 275, 22, false, kCapBlue, "filter freq."},
+      {"filter_response", 708, 275, 22, false, kCapYellow, "response"},
+      {"filter_level", 800, 275, 22, false, kCapWhite, "filter level"},
+      {"ring_level", 910, 275, 22, false, kCapWhite, "ring mod level"},
+      {"osc1_freq", 232, 388, 28, true, 0xff1c1c1c, "OSC 1 frequency"},
+      {"osc1_shape", 328, 388, 22, false, kCapGreen, "shape"},
+      {"osc1_sine_level", 437, 388, 22, false, kCapWhite, "sine"},
+      {"osc1_ramp_level", 546, 388, 22, false, kCapWhite, "ramp"},
+      {"env_attack", 653, 390, 22, false, kCapRed, "attack"},
+      {"env_on", 757, 390, 22, false, kCapRed, "on"},
+      {"env_decay", 864, 390, 22, false, kCapRed, "decay"},
+      {"env_off", 973, 390, 22, false, kCapRed, "off"},
+      {"env_trapezoid_level", 1088, 390, 22, false, kCapWhite, "trapezoid"},
+      {"env_signal_level", 1198, 390, 22, false, kCapWhite, "signal"},
+      {"osc2_freq", 232, 505, 28, true, 0xff1c1c1c, "OSC 2 frequency"},
+      {"osc2_shape", 328, 505, 22, false, kCapGreen, "shape"},
+      {"osc2_pulse_level", 437, 505, 22, false, kCapWhite, "pulse"},
+      {"osc2_tri_level", 542, 505, 22, false, kCapWhite, "tri-ramp"},
+      {"osc3_freq", 232, 626, 28, true, 0xff1c1c1c, "OSC 3 frequency"},
+      {"osc3_shape", 328, 626, 22, false, kCapGreen, "shape"},
+      {"osc3_square_level", 435, 626, 22, false, kCapWhite, "square"},
+      {"osc3_tri_level", 542, 626, 22, false, kCapWhite, "tri-ramp"},
+      {"noise_colour", 232, 745, 22, false, kCapBlue, "colour"},
+      {"noise_level", 330, 745, 22, false, kCapWhite, "level"},
+      {"out1_filter", 437, 745, 22, false, kCapYellow, "ch. 1"},
+      {"out2_filter", 543, 745, 22, false, kCapYellow, "ch. 2"},
+      {"out1_level", 232, 868, 22, false, kCapWhite, "level"},
+      {"out1_pan", 327, 868, 22, false, kCapGreen, "pan"},
+      {"out2_pan", 438, 868, 22, false, kCapGreen, "pan"},
+      {"out2_level", 544, 868, 22, false, kCapWhite, "level"},
+      {"reverb_mix", 1087, 518, 22, false, kCapGreen, "mix"},
+      {"reverb_level", 1200, 518, 22, false, kCapWhite, "level"},
+      {"in1_level", 1085, 640, 22, false, kCapWhite, "channel 1"},
+      {"in2_level", 1207, 640, 22, false, kCapWhite, "channel 2"},
+      {"joy_range_x", 1047, 845, 16, false, kCapGreen, "range  <->"},
+      {"joy_range_y", 1227, 845, 16, false, kCapGreen, "range  ^v"},
   };
   for (const auto& s : specs_) addKnob(s);
   addLever("meter_control", 508, 262);
-  addLever("in1_mic", 1085, 704);
-  addLever("in2_mic", 1207, 704);
+  addLever("in1_mic", 1085, 702);
+  addLever("in2_mic", 1207, 702);
 
   // Pin matrix with the pin type and layout selectors just below it.
   grid_.setBounds(R(600, 452, 405, 350));
@@ -378,12 +380,12 @@ AksContent::AksContent(MonzaProcessor& p)
   layout_.setBounds(R(808, 815, 195, 26));
   addAndMakeVisible(layout_);
 
-  attack_.setBounds(juce::Rectangle<int>(48, 48).withCentre(P(1228, 888)));
+  attack_.setBounds(juce::Rectangle<int>(44, 44).withCentre(P(1137, 938)));
   attackAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc_.apvts, "env_trigger", attack_);
   addAndMakeVisible(attack_);
-  stick_.setBounds(juce::Rectangle<int>(150, 150).withCentre(P(1137, 873)));
+  stick_.setBounds(juce::Rectangle<int>(96, 96).withCentre(P(1137, 850)));
   addAndMakeVisible(stick_);
-  meter_.setBounds(R(355, 205, 115, 115));
+  meter_.setBounds(R(350, 207, 105, 105));
   addAndMakeVisible(meter_);
   led_.setBounds(juce::Rectangle<int>(18, 18).withCentre(P(707, 352)));
   addAndMakeVisible(led_);
@@ -420,8 +422,8 @@ AksContent::AksContent(MonzaProcessor& p)
 
   {
     // KS clock speed and pitch spread as small knobs on the lid (positions in photo coordinates + 125/60 offset).
-    const Spec ck{"ks_clock", 110 + 125, 1130 + 60, 24, false, kCapWhite, "clock speed"};
-    const Spec sp{"ks_spread", 250 + 125, 1130 + 60, 24, false, kCapWhite, "pitch spread"};
+    const Spec ck{"ks_clock", 110 + 125, 1130 + 60, 22, false, kCapWhite, "clock speed"};
+    const Spec sp{"ks_spread", 250 + 125, 1130 + 60, 22, false, kCapWhite, "pitch spread"};
     addKnob(ck);
     addKnob(sp);
     specs_.push_back(ck);
@@ -433,9 +435,9 @@ AksContent::AksContent(MonzaProcessor& p)
   addAndMakeVisible(ksSync_);
   ksDiv_.addItemList({"1/4", "1/8", "1/16", "1/32"}, 1);
   ksDivAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc_.apvts, "ks_div", ksDiv_);
-  ksDiv_.setBounds(D(350, 1110, 110, 26));
+  ksDiv_.setBounds(D(350, 1104, 110, 26));
   addAndMakeVisible(ksDiv_);
-  slider(ksBase_, ksBaseAtt_, "ks_base", D(350, 1148, 230, 22));
+  slider(ksBase_, ksBaseAtt_, "ks_base", D(350, 1158, 230, 22));
   addToggle(seqOut_, seqOutAtt_, "ks_seq_out", "Output: sequencer (off = realtime)", D(620, 1072, 380, 24));
   addToggle(trigger_, triggerAtt_, "ks_trigger", "Envelope trigger", D(620, 1098, 380, 24));
   addToggle(midi_, midiAtt_, "ks_midi", "MIDI plays the keys", D(620, 1124, 380, 24));
@@ -492,14 +494,14 @@ void AksContent::paint(juce::Graphics& g) {
     g.drawText(t, R(cx - w / 2, y - 9, w, 18), juce::Justification::centred);
   };
   hline(175, 600, 314); hline(175, 600, 430); hline(175, 600, 551); hline(175, 600, 671); hline(175, 600, 789);
-  hline(600, 1270, 314); hline(1005, 1270, 439); hline(1005, 1270, 560); hline(1005, 1270, 682);
+  hline(600, 1270, 314); hline(1005, 1270, 439); hline(1005, 1270, 565); hline(1005, 1270, 750);
   vline(600, 314, 965); vline(1005, 439, 965);
   vline(852, 105, 314); vline(555, 105, 314);
   legend("OSCILLATOR 1", 390, 314, 130); legend("OSCILLATOR 2", 390, 430, 130); legend("OSCILLATOR 3", 390, 551, 130);
   legend("NOISE GENERATOR", 275, 671, 160); legend("OUTPUT FILTER", 490, 671, 130);
   legend("CHANNEL 1  -  OUTPUT  -  CHANNEL 2", 385, 789, 270);
   legend("ENVELOPE SHAPER", 900, 314, 150);
-  legend("REVERBERATION", 1138, 439, 130); legend("INPUT LEVEL", 1138, 560, 110); legend("RANGE", 1138, 682, 70);
+  legend("REVERBERATION", 1138, 439, 130); legend("INPUT LEVEL", 1138, 565, 110); legend("RANGE", 1138, 750, 70);
 
   // Jacks along the top (decoration only: the real connections are the matrix and the plugin ports).
   static const struct { int x; const char* t; } jacks[] = {
@@ -518,20 +520,21 @@ void AksContent::paint(juce::Graphics& g) {
   }
   g.setColour(kGrey);
   g.setFont(font(12.0f));
-  g.drawText("control voltages", R(450, 218, 120, 16), juce::Justification::centred);
-  g.drawText("signal levels", R(450, 300, 120, 16), juce::Justification::centred);
+  g.setFont(font(11.0f));
+  g.drawText("control voltages", R(466, 228, 80, 14), juce::Justification::centred);
+  g.drawText("signal levels", R(466, 292, 80, 14), juce::Justification::centred);
 
   // Captions above every knob.
-  g.setColour(kInk);
   g.setFont(font(13.0f));
   for (const auto& s : specs_) {
     const auto pt = P(s.x, s.y);
-    g.drawText(s.label, juce::Rectangle<int>(130, 16).withCentre({pt.x, pt.y - static_cast<int>(s.r) - 40}), juce::Justification::centred);
+    g.setColour(juce::String(s.id).startsWith("ks_") ? kLidText : kInk);
+    g.drawText(s.label, juce::Rectangle<int>(130, 16).withCentre({pt.x, pt.y - static_cast<int>(s.r) - 34}), juce::Justification::centred);
   }
   g.setFont(font(12.0f));
-  g.drawText("mic", juce::Rectangle<int>(40, 14).withCentre(P(1085, 728)), juce::Justification::centred);
-  g.drawText("mic", juce::Rectangle<int>(40, 14).withCentre(P(1207, 728)), juce::Justification::centred);
-  g.drawText("attack", juce::Rectangle<int>(70, 14).withCentre(P(1228, 848)), juce::Justification::centred);
+  g.drawText("mic", juce::Rectangle<int>(40, 14).withCentre(P(1085, 727)), juce::Justification::centred);
+  g.drawText("mic", juce::Rectangle<int>(40, 14).withCentre(P(1207, 727)), juce::Justification::centred);
+  g.drawText("attack", juce::Rectangle<int>(70, 14).withCentre(P(1137, 908)), juce::Justification::centred);
 
   // Lid captions.
   g.setColour(kLidText);
@@ -540,8 +543,8 @@ void AksContent::paint(juce::Graphics& g) {
   g.drawText("Osc 3 leak into Osc 2 (defect)", D(340, 940, 250, 18), juce::Justification::centredLeft);
   g.drawText("transpose", D(60, 990, 270, 16), juce::Justification::centredLeft);
   g.drawText("KS clock", D(350, 1056, 230, 16), juce::Justification::centredLeft);
-  g.drawText("step (host tempo)", D(470, 1114, 130, 18), juce::Justification::centredLeft);
-  g.drawText("lowest key (MIDI note)", D(350, 1130, 230, 16), juce::Justification::centredLeft);
+  g.drawText("step (host tempo)", D(470, 1108, 130, 18), juce::Justification::centredLeft);
+  g.drawText("lowest key (MIDI note)", D(350, 1138, 230, 16), juce::Justification::centredLeft);
 }
 
 AksEditor::AksEditor(MonzaProcessor& p) : AudioProcessorEditor(p), content_(std::make_unique<AksContent>(p)) {
