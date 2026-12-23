@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "MatrixEditor.h"
+#include "AksPanel.h"
 #include "Vcs3Panel.h"
 
 namespace {
@@ -373,6 +374,8 @@ void MonzaProcessor::setStateInformation(const void* data, int size) {
 juce::AudioProcessorEditor* MonzaProcessor::createEditor() {
 #if defined(MONZA_PANEL_VCS3)
   return new Vcs3Editor(*this);
+#elif defined(MONZA_PANEL_AKS)
+  return new AksEditor(*this);
 #else
   return new MatrixEditor(*this);
 #endif
