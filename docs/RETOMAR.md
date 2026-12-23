@@ -1,6 +1,6 @@
 # Monza — como retomar o projeto
 
-Atualizado em 2026-12-21, com as etapas 1 a 7 confirmadas por escuta. A próxima é a etapa 8 (interface). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
+Atualizado em 2026-12-23, com as etapas 1 a 7 confirmadas por escuta. A etapa 8 (interface) está em andamento: painel do VCS3 aprovado, painel do AKS escrito mas **nunca compilado**, e o **CI do GitHub está bloqueado por cota** (ver seção 13). Este arquivo é o único documento necessário para retomar: ele aponta para os outros. Se a conversa cair, abra o Claude Code em `C:\Users\pedro\clone-ems` e diga: "leia docs/RETOMAR.md e continue".
 
 ## 1. Quem é o Pedro e como trabalhar com ele
 - Músico, com experiência em produção de áudio. Conhece pouco de DSP e de estatística.
@@ -48,7 +48,7 @@ Dois plugins, **Monza VCS3** e **Monza AKS**, que clonam o EMS VCS3 (Mk2, 1973) 
 | 5 | Envelope (trapézio) e reverb de mola | **Pronta e confirmada por escuta** (80/80 alvos; VCS3 e AKS, 16–18/12) |
 | 6 | Entradas externas (sidechain), CV, MIDI (**Sonnet**, pelo plano) **Pronta e confirmada por escuta** (20/12): MIDI (commit `5997b8b`) e entradas externas pelo Sidechain |
 | 7 | KS: teclado de 30 notas e sequenciador | **Pronta e confirmada por escuta** (20 e 21/12, AKS; commit `ce04b7b`: pads Record/Play/Stop momentâneos). Teclado, transposição, gravar/tocar e envelope pelo KS, tudo pelo clipe MIDI do Live com "KS: MIDI plays the keys" On |
-| 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | **Em andamento.** Painel do **VCS3** pronto e aprovado por Pedro no Live (`plugin/src/Vcs3Panel.cpp`, commit `d227fe4`: matriz de 520 de largura, madeira procedural com veio reto de teca, janela 720×852 redimensionável com proporção fixa). **Lição:** quando um print não mostra a mudança, conferir primeiro se o artefato novo foi instalado (data do `ls -l` em `/Library/Audio/Plug-Ins/VST3`) e se o plugin foi recarregado na trilha. **Próximo:** painel do AKS com a tampa do KS (teclado, pads, sequenciador), reaproveitando `Knob`, `MeterView`, `Stick` e `MatrixGrid`. O AKS ainda usa a janela provisória (`MatrixEditor`) |
+| 8 | Interface: painéis do VCS3, do Synthi AKS e tampa do KS | **Em andamento.** Painel do **VCS3** pronto e aprovado por Pedro no Live (`plugin/src/Vcs3Panel.cpp`, commit `d227fe4`: matriz de 520 de largura, madeira procedural com veio reto de teca, janela 720×852 redimensionável com proporção fixa). **Lição:** quando um print não mostra a mudança, conferir primeiro se o artefato novo foi instalado (data do `ls -l` em `/Library/Audio/Plug-Ins/VST3`) e se o plugin foi recarregado na trilha. **Próximo:** painel do AKS com a tampa do KS (teclado, pads, sequenciador), reaproveitando `Knob`, `MeterView`, `Stick` e `MatrixGrid`. O AKS ainda usa a janela provisória (`MatrixEditor`) na `main`. **Painel do AKS escrito, não compilado e não visto:** está na branch `aks-panel` (commit `b5724f9`: `plugin/src/AksPanel.cpp/.h`, `plugin/CMakeLists.txt` e `createEditor()` com `#if MONZA_PANEL_VCS3 / MONZA_PANEL_AKS`). Estilo decidido por Pedro ("siga sua sugestão"): maleta de plástico escuro, janela 1200×1440 em proporção fixa, 36 botões com tampas coloridas, tampa do KS embaixo (pads, ajustes, status, barra de posição, teclado de 30 notas). Não copiei os acréscimos do exemplar nº 4355. Faltam de propósito Mute, Mains, Portamento e sync depth (não há parâmetros). **Não juntar `aks-panel` na `main` antes de o CI passar e Pedro aprovar a janela.** Provável: erros de compilação no primeiro build (≈600 linhas escritas sem compilador) |
 | 9 | Presets, ajuste fino, otimização de CPU | |
 
 ## 5. Mapa do repositório
@@ -152,10 +152,18 @@ sudo codesign --force --deep -s - "Monza VCS3.vst3"
 5. Os níveis de saída (Output 1/2 level) começam em 0, então é preciso subir para ~5 para ouvir algo.
 
 ## 11. Próximos passos
+0. **Primeiro (decisão de Pedro, 24/12):** o que fazer com o bloqueio do GitHub Actions (seção 13). Sem CI não há build, então o painel do AKS não pode ser compilado nem testado.
 1. Pedro faz a escuta das novidades do KS (roteiro "Roteiro de escuta das novidades do KS" acima) e responde; corrigir o que ele apontar. Depois: registrar a etapa 7 em `pendencias.md` e `medicoes.md` (o KS não tem alvo de fábrica na tabela; a lógica é coberta por `test_key_sequencer.cpp`), medir aliasing e CPU do filtro no CI, e então a etapa 8 (interface: painéis do VCS3, do AKS e tampa do KS; **Sonnet** pelo plano). Fotos dos painéis: Pedro indicou a pasta `C:\Users\pedro\OneDrive\Documentos\Claude\Claude_Apps\Clones_Sintetizadores\EMS` (VCS3: `EMS-Synthi-VCS3-Putney-SN254-*.avif`, `EMS-VCS3-Synthesizer-SN1024-Cover-2.avif`, `EMS_VCS_3_Putney_and_Cricklewood_194_27.avif`; AKS: `EMSSynthiAKSMk1_9792.avif`, `EMSSynthiAKSsn4355_*.avif`, `EMS_Synthi_AKS_JL_06.jpg`; esquemas e manuais na mesma pasta). Lembrar: não copiar os acréscimos do Synthi AKS nº 4355; manuais e fotos ficam fora do Git.
 2. Medir aliasing e CPU do filtro (roda a 4×; o plano admitia 8×).
 3. Etapa 6 (entradas externas, joystick, CV, MIDI). Sonnet. O gatilho do envelope pelo teclado/MIDI já tem gancho: `Engine::setExternalGate(bool)`.
 4. Pendências que podem voltar à pauta: filtro pós-1974 (5º polo, 24 dB), deriva térmica, pluginval no CI, CPU, polaridade normal do trapézio como opção.
+
+## 13. Bloqueio do GitHub Actions (23/12/2026)
+- Todos os jobs do commit `cf4c637` falharam sem começar, com a mensagem: "The job was not started because recent account payments have failed or your spending limit needs to be increased" (Settings > Billing & plans). **Não é erro de código.** Pedro disse que o crédito só volta no ano que vem.
+- Pedro foi informado do uso (estimativa minha, a partir das durações dos 44 runs; **não** li a página de cobrança): ≈ **2200 minutos cobrados em 11 dias**, acima dos 2000 min/mês do plano gratuito para repositório privado. Por dia: 13/12 ≈550, 14–15/12 ≈480, 17–18/12 ≈230, 19/12 ≈54, 20/12 ≈370, 21/12 ≈420, 22–23/12 ≈90.
+- Por que gastou: cada push (de qualquer branch, inclusive commit só de documentação) roda 3 jobs. Windows custa 2× e leva 10 a 16 min (compila o JUCE do zero): ≈1058 min cobrados. macOS custa 10× por minuto: ≈1070 min cobrados. Linux 1×.
+- Opções apresentadas, **Pedro decide amanhã (24/12)** e pediu para não fazer nada por enquanto: (1) compilar no próprio Mac (eu escrevo o passo a passo: Xcode Command Line Tools + CMake); (2) quando houver cota, reduzir builds: ignorar `docs/**`, rodar o Windows só sob demanda, cache do JUCE; (3) tornar o repositório público (Actions grátis, mas publica o código; só com pedido dele); (4) pagar minutos extras com teto de gasto baixo.
+- **Não mexer no workflow, na visibilidade do repositório nem disparar builds sem ele decidir.** Evitar pushes desnecessários enquanto o CI estiver bloqueado.
 
 ## 12. Dicas técnicas do ambiente
 - O CI leva alguns minutos. Acompanhar com `gh run list` / `gh run view`.
