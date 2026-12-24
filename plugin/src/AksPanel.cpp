@@ -1,12 +1,14 @@
 #include "AksPanel.h"
 
 #include <cmath>
+#include <functional>
 #include <vector>
 
 #include "MatrixEditor.h"   // MatrixGrid, KsKeys, KsBar (the same pieces the provisional editor uses)
 
 namespace {
-constexpr int kW = 1200, kH = 1440;           // design size; the editor scales it
+constexpr int kW = 1200, kH = 1440;           // design size (keyboard shown); the editor scales it
+constexpr int kHClosed = 1235;                // design height with the keyboard folded away
 // Positions below are in the coordinates of the reference photo; the panel starts at (175, 100).
 juce::Point<int> P(int x, int y) { return {x - 125, y - 60}; }
 juce::Rectangle<int> R(int x, int y, int w, int h) { return {x - 125, y - 60, w, h}; }
@@ -236,6 +238,8 @@ class AksContent : public juce::Component {
   void paint(juce::Graphics& g) override;
   void resized() override {}
   void tick();
+  int designHeight() const { return keysOpen_ ? kH : kHClosed; }
+  std::function<void()> onToggle;   // the editor resizes the window when the keyboard is shown or hidden
 
  private:
   struct Spec { const char* id; int x, y; float r; bool dial; juce::uint32 cap; const char* label; };
@@ -278,6 +282,8 @@ class AksContent : public juce::Component {
   Stick stick_;
   Led led_;
   KsKeys keys_;
+  juce::TextButton keysBtn_;
+  bool keysOpen_ = true;
   KsBar bar_;
   juce::Label ksStatus_;
 };
@@ -445,6 +451,19 @@ AksContent::AksContent(MonzaProcessor& p)
 
   keys_.setBounds(D(60, 1215, 1080, 180));
   addAndMakeVisible(keys_);
+
+  keysBtn_.setButtonText("Hide keyboard");
+  keysBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff333333));
+  keysBtn_.setColour(juce::TextButton::textColourOffId, kLidText);
+  keysBtn_.setBounds(D(990, 936, 150, 26));
+  keysBtn_.onClick = [this] {
+    keysOpen_ = !keysOpen_;
+    keys_.setVisible(keysOpen_);
+    keysBtn_.setButtonText(keysOpen_ ? "Hide keyboard" : "Show keyboard");
+    setSize(kW, designHeight());
+    if (onToggle) onToggle();
+  };
+  addAndMakeVisible(keysBtn_);
 }
 
 void AksContent::tick() {
@@ -462,16 +481,16 @@ void AksContent::tick() {
 
 void AksContent::paint(juce::Graphics& g) {
   // Black plastic case with a faint sheen, the grey metal panel on top and the key cover below.
-  g.setGradientFill(juce::ColourGradient(juce::Colour(0xff262626), 0.0f, 0.0f, juce::Colour(0xff0c0c0c), 0.0f, static_cast<float>(kH), false));
+  g.setGradientFill(juce::ColourGradient(juce::Colour(0xff262626), 0.0f, 0.0f, juce::Colour(0xff0c0c0c), 0.0f, static_cast<float>(designHeight()), false));
   g.fillAll();
   g.setColour(juce::Colours::white.withAlpha(0.14f));
-  g.drawRoundedRectangle(3.0f, 3.0f, static_cast<float>(kW - 6), static_cast<float>(kH - 6), 20.0f, 2.0f);
+  g.drawRoundedRectangle(3.0f, 3.0f, static_cast<float>(kW - 6), static_cast<float>(designHeight() - 6), 20.0f, 2.0f);
   const auto panel = R(175, 100, 1095, 865);
   g.setColour(kPanelGrey);
   g.fillRect(panel);
   g.setColour(kPanelEdge);
   g.drawRect(panel, 2);
-  const auto lid = D(40, 925, 1120, 495);
+  const auto lid = D(40, 925, 1120, designHeight() - 925 - 20);
   g.setColour(kLidBlack);
   g.fillRoundedRectangle(lid.toFloat(), 14.0f);
   g.setColour(juce::Colours::white.withAlpha(0.10f));
@@ -553,6 +572,13 @@ AksEditor::AksEditor(MonzaProcessor& p) : AudioProcessorEditor(p), content_(std:
   getConstrainer()->setFixedAspectRatio(static_cast<double>(kW) / kH);
   setResizeLimits(480, 576, 1500, 1800);
   setSize(720, 864);
+  content_->onToggle = [this] {
+    // Keep the width, change the height to the new aspect ratio (keyboard shown or folded away).
+    const double h = content_->designHeight();
+    getConstrainer()->setFixedAspectRatio(static_cast<double>(kW) / h);
+    setResizeLimits(480, juce::roundToInt(480.0 * h / kW), 1500, juce::roundToInt(1500.0 * h / kW));
+    setSize(getWidth(), juce::roundToInt(getWidth() * h / kW));
+  };
   startTimerHz(20);
 }
 
